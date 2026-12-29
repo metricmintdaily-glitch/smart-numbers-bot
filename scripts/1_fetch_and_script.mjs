@@ -54,7 +54,7 @@ Stories:
 ${JSON.stringify(fresh.map(i => ({ title: i.title, link: i.link, snippet: (i.contentSnippet || '').slice(0, 260) })))}`;
 
 const res = await ai.models.generateContent({
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3.5-flash-lite',
   contents: prompt,
   config: { responseMimeType: 'application/json' },
 });
