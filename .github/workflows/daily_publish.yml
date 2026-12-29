@@ -37,6 +37,7 @@ jobs:
 
       - name: 3. Render 1080x1920 Remotion video
         run: |
+          mkdir -p remotion/public
           cp build/voice.mp3 remotion/public/voice.mp3
           cd remotion
           npx remotion render MainVideo ../build/output.mp4 --props=../build/script.json
