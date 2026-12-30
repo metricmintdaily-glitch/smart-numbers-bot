@@ -13,11 +13,11 @@ const outDir = 'remotion/public';
 fs.mkdirSync(outDir, { recursive: true });
 
 const ENDPOINT = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
-const FALLBACK_QUERIES = [
-  'minimalist aerial view of Mumbai coastline and glass towers at dusk',
-  'abstract dark architectural concrete and glass geometry with soft light',
-  'subtle dark slate minimalist geometric background texture',
-  'clean sunrise view over calm Arabian Sea horizon from Mumbai',
+const SAFE_BACKGROUNDS = [
+  'minimalist abstract dark navy and crimson flowing glass waves with soft studio light',
+  'smooth dark slate architectural curves with warm subtle rim lighting',
+  'abstract brushed dark titanium surface with gentle diagonal light rays',
+  'calm twilight ocean horizon silhouette with deep indigo and amber sky gradient',
 ];
 
 async function generateImageOnce(prompt, timeoutMs = 45000) {
@@ -52,13 +52,11 @@ async function generateWithRetry(prompt) {
 
 for (let i = 0; i < data.scenes.length; i++) {
   const scene = data.scenes[i];
-  const rawQuery = (scene.bg_query || '').trim();
-  const isRisky = /sign|board|street|booth|exchange|neon|storefront|screen|chart|chain|weight|chinese|text|logo/i.test(rawQuery);
-  const query = rawQuery && !isRisky ? rawQuery : FALLBACK_QUERIES[i % FALLBACK_QUERIES.length];
+  // Use clean abstract/landscape textures so Flux never invents gibberish building signs
+  const query = SAFE_BACKGROUNDS[i % SAFE_BACKGROUNDS.length];
+  const prompt = `${query}, vertical 9:16 editorial background, high contrast, crisp studio lighting, strictly zero text, no buildings, no streets, no signboards, no logos, no letters, no numbers, no people, no screens`;
 
-  const prompt = `${query}, minimal clean editorial photography, moody dark dusk tone, vertical 9:16 composition, strictly no text, no signboards, no neon, no foreign streets, no letters, no numbers, no logos, no chains, no watermarks`;
-
-  console.log(`Scene ${i} (${scene.id}) visual: "${query}"`);
+  console.log(`Scene ${i} (${scene.id}) bg: "${query}"`);
   const base64 = await generateWithRetry(prompt);
 
   if (!base64) {

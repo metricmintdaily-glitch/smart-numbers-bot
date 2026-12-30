@@ -12,23 +12,12 @@ VOICE_CANDIDATES = [
 RATE = os.environ.get("TTS_RATE", "+12%")
 PITCH = os.environ.get("TTS_PITCH", "+0Hz")
 
-SPOKEN_REPLACEMENTS = {
-    r"\bRBI\b": "R B I",
-    r"\bBSE\b": "B S E",
-    r"\bNSE\b": "N S E",
-    r"\bSIP\b": "S I P",
-    r"\bEMI\b": "E M I",
-    r"\bFOMC\b": "F O M C",
-    r"\bCPI\b": "C P I",
-    r"\bGDP\b": "G D P",
-}
+SPOKEN_REPLACEMENTS = {}
 
 
 def to_spoken_text(text: str) -> str:
-    spoken = text
-    for pattern, repl in SPOKEN_REPLACEMENTS.items():
-        spoken = re.sub(pattern, repl, spoken, flags=re.IGNORECASE)
-    return spoken
+    # Keep acronyms intact so WordBoundary token counts match display captions
+    return text
 
 
 def get_duration(audio_path: str) -> float:
