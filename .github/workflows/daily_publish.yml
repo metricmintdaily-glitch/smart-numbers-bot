@@ -35,6 +35,12 @@ jobs:
       - name: 2. Generate voiceover & captions
         run: python scripts/2_generate_voice.py
 
+      - name: 2b. Generate topic-matched scene visuals
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/2b_fetch_broll.mjs
+
       - name: 3. Render 1080x1920 Remotion video
         run: |
           mkdir -p remotion/public
@@ -49,7 +55,7 @@ jobs:
           gh release delete latest-reel -y || true
           gh release create latest-reel build/output.mp4 --title "Latest Reel" --notes "Temp video for Meta API"
 
-      # Uncomment after verifying your first test video
+      # Uncomment after verifying your video preview
       # - name: 5. Publish to YouTube & Instagram
       #   env:
       #     YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}

@@ -16,6 +16,8 @@ export type Scene = {
   big_stat?: string;
   subtext?: string;
   chart_trend?: 'up' | 'down' | 'volatile';
+  bg_query?: string;
+  bg_image?: string | null;
   steps?: { code: string; label: string; detail: string }[];
   items?: { asset: string; direction: 'up' | 'down' | 'neutral'; strength: number; tag: string; note: string }[];
   action_point?: string;
@@ -50,12 +52,12 @@ const AnimatedChartSVG: React.FC<{ trend: 'up' | 'down' | 'volatile'; color: str
     <svg width="100%" viewBox="0 0 780 240" style={{ overflow: 'visible' }}>
       <defs>
         <linearGradient id="chartGlow" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.35" />
           <stop offset="100%" stopColor={color} stopOpacity="1" />
         </linearGradient>
       </defs>
       {[60, 120, 180].map((y) => (
-        <line key={y} x1="0" y1={y} x2="780" y2={y} stroke="rgba(255,255,255,0.08)" strokeDasharray="6 8" />
+        <line key={y} x1="0" y1={y} x2="780" y2={y} stroke="rgba(255,255,255,0.14)" strokeDasharray="6 8" />
       ))}
       <path
         d={d}
@@ -102,11 +104,12 @@ const ProcessFlowScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, a
                 gap: 28,
                 padding: '30px 34px',
                 borderRadius: 26,
-                background: pop > 0.2 ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.3)',
-                border: `2px solid ${pop > 0.5 ? accent : 'rgba(255,255,255,0.1)'}`,
+                background: pop > 0.2 ? 'rgba(9, 13, 22, 0.72)' : 'rgba(9, 13, 22, 0.3)',
+                backdropFilter: 'blur(14px)',
+                border: `2px solid ${pop > 0.5 ? accent : 'rgba(255,255,255,0.2)'}`,
                 transform: `translateX(${interpolate(pop, [0, 1], [-40, 0])}px) scale(${interpolate(pop, [0, 1], [0.94, 1])})`,
-                opacity: Math.max(0.2, pop),
-                boxShadow: pop > 0.8 ? `0 16px 40px ${accent}22` : 'none',
+                opacity: Math.max(0.25, pop),
+                boxShadow: pop > 0.8 ? '0 16px 40px rgba(0,0,0,0.45)' : 'none',
               }}
             >
               <div
@@ -127,22 +130,14 @@ const ProcessFlowScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, a
               </div>
               <div>
                 <div style={{ fontSize: 38, fontWeight: 800, color: '#FFFFFF' }}>{st.label}</div>
-                <div style={{ fontSize: 28, color: '#CBD5E1', marginTop: 6 }}>{st.detail}</div>
+                <div style={{ fontSize: 28, color: '#E2E8F0', marginTop: 6 }}>{st.detail}</div>
               </div>
             </div>
 
             {idx < steps.length - 1 && (
               <div style={{ height: 64, display: 'flex', alignItems: 'center', paddingLeft: 72 }}>
                 <svg width="24" height="64" viewBox="0 0 24 64">
-                  <line
-                    x1="12"
-                    y1="0"
-                    x2="12"
-                    y2={54 * lineDraw}
-                    stroke={accent}
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  />
+                  <line x1="12" y1="0" x2="12" y2={54 * lineDraw} stroke={accent} strokeWidth="5" strokeLinecap="round" />
                   {lineDraw > 0.85 && <polygon points="4,46 20,46 12,60" fill={accent} />}
                 </svg>
               </div>
@@ -175,8 +170,12 @@ const ImpactScene: React.FC<{ scene: Scene }> = ({ scene }) => {
             style={{
               padding: '30px 34px',
               borderRadius: 24,
-              background: 'rgba(15, 23, 42, 0.9)',
+              background: 'rgba(9, 13, 22, 0.74)',
+              backdropFilter: 'blur(14px)',
               borderLeft: `8px solid ${color}`,
+              borderTop: '1px solid rgba(255,255,255,0.12)',
+              borderRight: '1px solid rgba(255,255,255,0.12)',
+              borderBottom: '1px solid rgba(255,255,255,0.12)',
               opacity: enter,
               transform: `translateY(${interpolate(enter, [0, 1], [36, 0])}px)`,
             }}
@@ -184,13 +183,13 @@ const ImpactScene: React.FC<{ scene: Scene }> = ({ scene }) => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
                 <div style={{ fontSize: 36, fontWeight: 800 }}>{item.asset}</div>
-                <div style={{ fontSize: 25, color: '#94A3B8', marginTop: 4 }}>{item.note}</div>
+                <div style={{ fontSize: 25, color: '#CBD5E1', marginTop: 4 }}>{item.note}</div>
               </div>
               <div
                 style={{
                   padding: '10px 20px',
                   borderRadius: 999,
-                  background: `${color}22`,
+                  background: `${color}28`,
                   border: `1.5px solid ${color}`,
                   color,
                   fontSize: 24,
@@ -201,13 +200,58 @@ const ImpactScene: React.FC<{ scene: Scene }> = ({ scene }) => {
                 {item.tag}
               </div>
             </div>
-            <div style={{ width: '100%', height: 18, background: 'rgba(255,255,255,0.08)', borderRadius: 999, overflow: 'hidden' }}>
+            <div style={{ width: '100%', height: 18, background: 'rgba(255,255,255,0.14)', borderRadius: 999, overflow: 'hidden' }}>
               <div style={{ width: `${barFill}%`, height: '100%', background: color, borderRadius: 999 }} />
             </div>
           </div>
         );
       })}
     </div>
+  );
+};
+
+const SceneBackground: React.FC<{ bgImage?: string | null; accent: string; durationInFrames: number }> = ({
+  bgImage, accent, durationInFrames,
+}) => {
+  const frame = useCurrentFrame();
+  const zoom = interpolate(frame, [0, Math.max(durationInFrames, 1)], [1.0, 1.14], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const panY = interpolate(frame, [0, Math.max(durationInFrames, 1)], [0, -24], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  return (
+    <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#070A10' }}>
+      {bgImage ? (
+        <img
+          src={staticFile(bgImage)}
+          alt=""
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            transform: `scale(${zoom}) translateY(${panY}px)`,
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            background: `radial-gradient(circle at 50% 30%, ${accent}44 0%, #070A10 70%)`,
+          }}
+        />
+      )}
+      <AbsoluteFill
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(6,9,15,0.72) 0%, rgba(6,9,15,0.42) 45%, rgba(6,9,15,0.84) 100%)',
+        }}
+      />
+    </AbsoluteFill>
   );
 };
 
@@ -221,46 +265,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
 
   return (
     <AbsoluteFill style={{ fontFamily, backgroundColor: '#070A10', color: '#F8FAFC', overflow: 'hidden' }}>
-      <div
-        style={{
-          position: 'absolute',
-          inset: -260,
-          background: `radial-gradient(circle at ${50 + Math.sin(t * 0.65) * 20}% ${28 + Math.cos(t * 0.5) * 14}%, ${accent}38 0%, transparent 52%)`,
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage:
-            'linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px)',
-          backgroundSize: '56px 56px',
-          transform: `translateY(${(t * 20) % 56}px)`,
-        }}
-      />
-
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 10, background: 'rgba(255,255,255,0.08)' }}>
-        <div style={{ height: '100%', width: `${progress}%`, background: accent }} />
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          top: 58,
-          left: 70,
-          right: 70,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          fontSize: 25,
-          fontWeight: 800,
-          color: '#E2E8F0',
-        }}
-      >
-        <span>{props.series_tag || props.category.toUpperCase()}</span>
-        <span style={{ color: accent }}>{BRAND_HANDLE}</span>
-      </div>
-
       {props.scenes.map((scene, idx) => {
         const isLast = idx === props.scenes.length - 1;
         const from = Math.round(scene.start * fps);
@@ -270,6 +274,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
 
         return (
           <Sequence key={scene.id + idx} from={from} durationInFrames={dur}>
+            <SceneBackground bgImage={scene.bg_image} accent={accent} durationInFrames={dur} />
             <SceneFrame scene={scene} accent={accent}>
               {scene.id === 'hook' && <HookCard scene={scene} accent={accent} />}
               {scene.id === 'process' && <ProcessFlowScene scene={scene} accent={accent} />}
@@ -279,9 +284,10 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                   style={{
                     padding: '48px 42px',
                     borderRadius: 30,
-                    background: 'rgba(15, 23, 42, 0.92)',
+                    background: 'rgba(9, 13, 22, 0.78)',
+                    backdropFilter: 'blur(16px)',
                     border: `2px solid ${accent}`,
-                    boxShadow: `0 20px 60px ${accent}24`,
+                    boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
                   }}
                 >
                   <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.32, color: '#FFFFFF' }}>
@@ -291,7 +297,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
                     style={{
                       marginTop: 34,
                       paddingTop: 26,
-                      borderTop: '1px solid rgba(255,255,255,0.14)',
+                      borderTop: '1px solid rgba(255,255,255,0.2)',
                       fontSize: 30,
                       fontWeight: 800,
                       color: accent,
@@ -306,6 +312,28 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         );
       })}
 
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 10, background: 'rgba(255,255,255,0.18)' }}>
+        <div style={{ height: '100%', width: `${progress}%`, background: accent }} />
+      </div>
+      <div
+        style={{
+          position: 'absolute',
+          top: 56,
+          left: 70,
+          right: 70,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          fontSize: 25,
+          fontWeight: 800,
+          color: '#FFFFFF',
+          textShadow: '0 2px 12px rgba(0,0,0,0.75)',
+        }}
+      >
+        <span>{props.series_tag || props.category.toUpperCase()}</span>
+        <span style={{ color: accent }}>{BRAND_HANDLE}</span>
+      </div>
+
       {activeCaption && (
         <div style={{ position: 'absolute', bottom: 132, left: 54, right: 54, textAlign: 'center' }}>
           <span
@@ -313,7 +341,8 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
               display: 'inline-block',
               padding: '14px 30px',
               borderRadius: 16,
-              background: 'rgba(7, 10, 16, 0.95)',
+              background: 'rgba(6, 9, 15, 0.88)',
+              backdropFilter: 'blur(10px)',
               border: `2px solid ${accent}`,
               fontSize: 40,
               fontWeight: 800,
@@ -354,9 +383,10 @@ const SceneFrame: React.FC<{ scene: Scene; accent: string; children: React.React
           alignSelf: 'flex-start',
           padding: '10px 22px',
           borderRadius: 10,
-          background: `${accent}26`,
+          background: `${accent}33`,
+          backdropFilter: 'blur(8px)',
           border: `1.5px solid ${accent}`,
-          color: accent,
+          color: '#FFFFFF',
           fontSize: 23,
           fontWeight: 800,
           letterSpacing: 1.8,
@@ -364,7 +394,16 @@ const SceneFrame: React.FC<{ scene: Scene; accent: string; children: React.React
       >
         {scene.kicker}
       </div>
-      <h1 style={{ fontSize: 70, lineHeight: 1.06, fontWeight: 800, margin: 0, letterSpacing: -1.6 }}>
+      <h1
+        style={{
+          fontSize: 70,
+          lineHeight: 1.06,
+          fontWeight: 800,
+          margin: 0,
+          letterSpacing: -1.6,
+          textShadow: '0 4px 24px rgba(0,0,0,0.65)',
+        }}
+      >
         {scene.headline}
       </h1>
       {children}
@@ -382,9 +421,10 @@ const HookCard: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent })
       style={{
         padding: '44px 40px 38px',
         borderRadius: 32,
-        background: 'rgba(15, 23, 42, 0.9)',
-        border: `2px solid ${accent}88`,
-        boxShadow: `0 24px 80px rgba(0,0,0,0.55)`,
+        background: 'rgba(9, 13, 22, 0.72)',
+        backdropFilter: 'blur(16px)',
+        border: `2px solid ${accent}aa`,
+        boxShadow: '0 24px 80px rgba(0,0,0,0.55)',
         transform: `scale(${interpolate(pop, [0, 1], [0.92, 1])})`,
       }}
     >
@@ -392,7 +432,7 @@ const HookCard: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent })
         {scene.big_stat}
       </div>
       <AnimatedChartSVG trend={scene.chart_trend || 'volatile'} color={accent} frame={frame} fps={fps} />
-      <div style={{ fontSize: 32, color: '#E2E8F0', marginTop: 18, fontWeight: 600, textAlign: 'center' }}>
+      <div style={{ fontSize: 32, color: '#F8FAFC', marginTop: 18, fontWeight: 600, textAlign: 'center' }}>
         {scene.subtext}
       </div>
     </div>
