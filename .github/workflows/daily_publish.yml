@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           npm install
-          pip install edge-tts
+          pip install -U edge-tts
           cd remotion && npm install
 
       - name: 1. Generate script JSON

@@ -5,7 +5,10 @@ import re
 import subprocess
 import edge_tts
 
-VOICE = os.environ.get("TTS_VOICE", "en-IN-PrabhatNeural")
+VOICE_CANDIDATES = [
+    os.environ.get("TTS_VOICE", "en-IN-PrabhatNeural"),
+    "en-IN-NeerjaNeural",
+]
 RATE = os.environ.get("TTS_RATE", "+12%")
 PITCH = os.environ.get("TTS_PITCH", "+0Hz")
 
@@ -49,7 +52,6 @@ def detect_leading_silence(audio_path: str, threshold_db: int = -38) -> float:
 
 
 def trim_and_polish(raw_path: str, clean_path: str, lead_trim: float) -> None:
-    """Trims lead/tail silence AND squeezes long internal dead air down to ~0.18s."""
     af_chain = (
         f"atrim=start={max(0.0, lead_trim - 0.02):.3f},asetpts=PTS-STARTPTS,"
         "areverse,silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.03,areverse,"
@@ -119,32 +121,35 @@ def build_caption_chunks(display_text: str, words: list, offset: float, total_du
     return chunks
 
 
-async def main():
-    with open("build/script.json", "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    os.makedirs("build/parts", exist_ok=True)
+async def render_all_scenes_with_voice(data, voice: str):
+    """Renders ALL scenes with one consistent voice so it never switches mid-video."""
     concat_lines = []
     all_captions = []
+    scene_timings = []
     cursor = 0.0
 
     for idx, scene in enumerate(data["scenes"]):
+        if idx > 0:
+            # Short spacing to avoid Edge TTS rate-limiting (close code 1006)
+            await asyncio.sleep(4.0)
+
         raw_path = f"build/parts/scene_{idx}_raw.mp3"
         clean_path = f"build/parts/scene_{idx}.mp3"
         display_text = scene["narration"].strip()
         spoken_text = to_spoken_text(display_text)
 
         words = None
-        for attempt in range(3):
+        for attempt in range(4):
             try:
-                words = await synth_scene(spoken_text, raw_path, VOICE)
+                words = await synth_scene(spoken_text, raw_path, voice)
                 break
             except Exception as e:
-                print(f"Attempt {attempt + 1} failed for {VOICE}: {e}")
-                await asyncio.sleep(1.5 * (attempt + 1))
+                wait_s = 3.0 * (attempt + 1)
+                print(f"[{voice}] scene {idx} attempt {attempt + 1} failed ({e}); retrying in {wait_s:.0f}s")
+                await asyncio.sleep(wait_s)
 
         if words is None:
-            raise RuntimeError(f"TTS failed on scene {idx} after 3 attempts with {VOICE}")
+            raise RuntimeError(f"TTS failed on scene {idx} with {voice}")
 
         lead_trim = detect_leading_silence(raw_path)
         trim_and_polish(raw_path, clean_path, lead_trim)
@@ -152,12 +157,39 @@ async def main():
         dur = get_duration(clean_path)
         lead_shift = max(0.0, lead_trim - 0.02)
 
-        scene["start"] = round(cursor, 2)
-        scene["end"] = round(cursor + dur, 2)
-
+        scene_timings.append((round(cursor, 2), round(cursor + dur, 2)))
         all_captions.extend(build_caption_chunks(display_text, words, cursor, dur, lead_shift))
         concat_lines.append(f"file 'parts/scene_{idx}.mp3'")
         cursor += dur
+
+    return concat_lines, all_captions, scene_timings
+
+
+async def main():
+    with open("build/script.json", "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    os.makedirs("build/parts", exist_ok=True)
+    used_voice = None
+    last_err = None
+
+    for voice in VOICE_CANDIDATES:
+        try:
+            print(f"Synthesizing all scenes with consistent voice: {voice}")
+            concat_lines, all_captions, scene_timings = await render_all_scenes_with_voice(data, voice)
+            used_voice = voice
+            break
+        except Exception as e:
+            last_err = e
+            print(f"Voice {voice} blocked/failed ({e}). Trying next voice for the ENTIRE video...")
+            await asyncio.sleep(5.0)
+
+    if not used_voice:
+        raise RuntimeError(f"All TTS voices failed. Last error: {last_err}")
+
+    for idx, (s, e) in enumerate(scene_timings):
+        data["scenes"][idx]["start"] = s
+        data["scenes"][idx]["end"] = e
 
     with open("build/concat.txt", "w", encoding="utf-8") as f:
         f.write("\n".join(concat_lines))
@@ -177,7 +209,7 @@ async def main():
         json.dump(data, f, indent=2)
 
     print(
-        f"Voice ready ({VOICE}, rate={RATE}): "
+        f"Voice ready ({used_voice}, rate={RATE}): "
         f"{data['durationInSeconds']}s | {len(data['scenes'])} scenes | {len(all_captions)} captions"
     )
 
