@@ -12,33 +12,52 @@ const data = JSON.parse(fs.readFileSync(scriptPath, 'utf8'));
 const outDir = 'remotion/public';
 fs.mkdirSync(outDir, { recursive: true });
 
-// Uses Cloudflare's free-tier Flux Schnell model for crisp editorial visuals
 const ENDPOINT = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
+const FALLBACK_QUERIES = [
+  'aerial view of Indian city skyline at dusk',
+  'industrial cargo port and shipping containers',
+  'modern retail bank architecture glass facade',
+  'minimalist office desk with warm morning light',
+];
+
+async function generateImage(prompt, timeoutMs = 30000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${API_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prompt, steps: 4 }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json?.result?.image || null;
+  } catch (err) {
+    console.log(`Image request failed/timed out: ${err.message}`);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 for (let i = 0; i < data.scenes.length; i++) {
   const scene = data.scenes[i];
-  const baseQuery = scene.bg_query || 'global financial market trading screens';
-  const prompt = `${baseQuery}, cinematic editorial news photography, moody dark blue and amber lighting, ultra sharp, depth of field, vertical framing, no text, no logos, no watermarks`;
+  const rawQuery = (scene.bg_query || '').trim();
+  const query = rawQuery && !/stock market|trading floor|chart/i.test(rawQuery)
+    ? rawQuery
+    : FALLBACK_QUERIES[i % FALLBACK_QUERIES.length];
 
-  console.log(`Generating scene ${i} visual: "${baseQuery}"`);
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${API_TOKEN}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ prompt, steps: 4 }),
-  });
+  const prompt = `${query}, documentary editorial photography, natural cinematic lighting, shallow depth of field bokeh background, vertical 9:16 composition, realistic textures, strictly no text, no letters, no numbers, no logos, no screens, no watermarks`;
 
-  if (!res.ok) {
-    console.log(`Scene ${i} image failed (${res.status}), falling back to gradient`);
-    scene.bg_image = null;
-    continue;
-  }
+  console.log(`Scene ${i} (${scene.id}) visual: "${query}"`);
+  const base64 = await generateImage(prompt);
 
-  const json = await res.json();
-  const base64 = json?.result?.image;
   if (!base64) {
+    console.log(`Scene ${i} skipped (using clean gradient fallback)`);
     scene.bg_image = null;
     continue;
   }
@@ -49,4 +68,4 @@ for (let i = 0; i < data.scenes.length; i++) {
 }
 
 fs.writeFileSync(scriptPath, JSON.stringify(data, null, 2));
-console.log('All custom scene visuals saved to remotion/public/');
+console.log('B-roll complete.');
