@@ -2,7 +2,7 @@ import asyncio, json, subprocess, os, edge_tts
 
 # More expressive Indian English voice (fallback to en-IN-PrabhatNeural if needed)
 VOICE = "en-IN-NeerjaExpressiveNeural"
-RATE = "+6%"
+RATE = "+14%"
 
 async def synth_scene(text, mp3_path):
     communicate = edge_tts.Communicate(text, VOICE, rate=RATE, boundary="WordBoundary")
@@ -32,7 +32,7 @@ async def main():
     concat_lines = []
     all_captions = []
     cursor = 0.0
-    gap = 0.18
+    gap = 0.08
 
     for idx, scene in enumerate(data["scenes"]):
         part_path = f"build/parts/scene_{idx}.mp3"

@@ -127,7 +127,7 @@ Return ONLY valid JSON:
       "kicker": "YOUR NEXT MOVE",
       "headline": "Max 7 words",
       "action_point": "Practical 1-line insight for the viewer under 13 words",
-      "part_two_hook": "Follow for Part 2 & daily breakdowns • @metricmint.in",
+      "part_two_hook": "IG @metricmint.daily • YT @metricmintdaily",,
       "narration": "14-18 words giving one clear closing thought and a reason to follow."
     }
   ]
