@@ -14,13 +14,13 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const ENDPOINT = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
 const FALLBACK_QUERIES = [
-  'aerial view of Indian city skyline at dusk',
-  'industrial cargo port and shipping containers',
-  'modern retail bank architecture glass facade',
-  'minimalist office desk with warm morning light',
+  'aerial view of coastal oil refinery at sunset',
+  'cargo ship sailing across open ocean at dusk',
+  'aerial view of Indian city highway lights at night',
+  'minimalist sunlit concrete architecture geometry',
 ];
 
-async function generateImage(prompt, timeoutMs = 30000) {
+async function generateImageOnce(prompt, timeoutMs = 45000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -33,7 +33,10 @@ async function generateImage(prompt, timeoutMs = 30000) {
       body: JSON.stringify({ prompt, steps: 4 }),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.log(`Cloudflare HTTP ${res.status}`);
+      return null;
+    }
     const json = await res.json();
     return json?.result?.image || null;
   } catch (err) {
@@ -44,20 +47,29 @@ async function generateImage(prompt, timeoutMs = 30000) {
   }
 }
 
+async function generateWithRetry(prompt) {
+  const first = await generateImageOnce(prompt, 45000);
+  if (first) return first;
+  console.log('Retrying image generation once...');
+  await new Promise((r) => setTimeout(r, 2000));
+  return generateImageOnce(prompt, 45000);
+}
+
 for (let i = 0; i < data.scenes.length; i++) {
   const scene = data.scenes[i];
   const rawQuery = (scene.bg_query || '').trim();
-  const query = rawQuery && !/stock market|trading floor|chart/i.test(rawQuery)
+  const isRisky = /stock market|trading floor|chart|booth|exchange|storefront|sign|screen|billboard/i.test(rawQuery);
+  const query = rawQuery && !isRisky
     ? rawQuery
     : FALLBACK_QUERIES[i % FALLBACK_QUERIES.length];
 
-  const prompt = `${query}, documentary editorial photography, natural cinematic lighting, shallow depth of field bokeh background, vertical 9:16 composition, realistic textures, strictly no text, no letters, no numbers, no logos, no screens, no watermarks`;
+  const prompt = `wide aerial or landscape editorial photo of ${query}, natural moody dusk lighting, shallow depth of field, vertical 9:16 framing, clean realistic textures, no text, no signs, no storefronts, no letters, no numbers, no logos, no screens, no watermarks`;
 
   console.log(`Scene ${i} (${scene.id}) visual: "${query}"`);
-  const base64 = await generateImage(prompt);
+  const base64 = await generateWithRetry(prompt);
 
   if (!base64) {
-    console.log(`Scene ${i} skipped (using clean gradient fallback)`);
+    console.log(`Scene ${i} failed after retry, falling back to gradient`);
     scene.bg_image = null;
     continue;
   }

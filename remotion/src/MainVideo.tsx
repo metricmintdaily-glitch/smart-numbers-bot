@@ -452,7 +452,8 @@ const ImpactEditorialScene: React.FC<{ scene: Scene; accent: string }> = ({ scen
             config: { damping: 14, stiffness: 200 },
           });
           const fromX = i % 2 === 0 ? -90 : 90;
-          const color = item.direction === 'up' ? EMERALD : item.direction === 'down' ? CRIMSON : AMBER;
+          const isWatch = (item.tag || '').toUpperCase().includes('WATCH');
+          const color = isWatch ? AMBER : item.direction === 'up' ? EMERALD : item.direction === 'down' ? CRIMSON : AMBER;
           const hasRealStrength = typeof item.strength === 'number' && !Number.isNaN(item.strength);
 
           return (
@@ -486,7 +487,7 @@ const ImpactEditorialScene: React.FC<{ scene: Scene; accent: string }> = ({ scen
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {item.direction === 'up' ? '▲ ' : item.direction === 'down' ? '▼ ' : '● '}
+                  {isWatch ? '● ' : item.direction === 'up' ? '▲ ' : item.direction === 'down' ? '▼ ' : '● '}
                   {item.tag}
                 </div>
               </div>

@@ -13,7 +13,6 @@ PITCH = os.environ.get("TTS_PITCH", "+0Hz")
 
 # Spoken-only fixes so TTS pronounces tricky words right while captions keep original spelling
 SPOKEN_REPLACEMENTS = {
-    r"\boil\b": "oyl",
     r"\bRBI\b": "R B I",
     r"\bSIP\b": "S I P",
     r"\bEMI\b": "E M I",
