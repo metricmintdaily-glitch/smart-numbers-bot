@@ -41,25 +41,23 @@ export type VideoProps = {
   scenes: Scene[];
 };
 
-// Live animated audio waveform bars (inspired by video_1.mp4)
 const WaveformBars: React.FC<{ color: string; count?: number; height?: number }> = ({
-  color, count = 7, height = 64,
+  color, count = 7, height = 34,
 }) => {
   const frame = useCurrentFrame();
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, height }}>
       {Array.from({ length: count }).map((_, i) => {
-        const wave = Math.abs(Math.sin(frame * 0.28 + i * 0.95));
-        const h = Math.max(10, Math.round(wave * height));
+        const wave = Math.abs(Math.sin(frame * 0.25 + i * 0.9));
         return (
           <div
             key={i}
             style={{
-              width: 7,
-              height: h,
+              width: 6,
+              height: Math.max(8, Math.round(wave * height)),
               borderRadius: 99,
               background: color,
-              opacity: 0.75 + wave * 0.25,
+              opacity: 0.7 + wave * 0.3,
             }}
           />
         );
@@ -68,57 +66,370 @@ const WaveformBars: React.FC<{ color: string; count?: number; height?: number }>
   );
 };
 
-// Fast-drawing SVG chart with glowing lead dot
-const AnimatedChartSVG: React.FC<{ trend: 'up' | 'down' | 'volatile'; color: string; frame: number; fps: number }> = ({
-  trend, color, frame, fps,
+// Continuous animated candlestick strip + sweeping gauge arc
+const LiveMarketSVG: React.FC<{ trend: 'up' | 'down' | 'volatile'; color: string }> = ({
+  trend, color,
 }) => {
-  const draw = interpolate(frame, [4, fps * 1.35], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const paths = {
-    up: 'M 20 190 L 130 165 L 230 175 L 360 110 L 490 122 L 620 62 L 760 28',
-    down: 'M 20 35 L 150 68 L 260 54 L 390 118 L 510 105 L 640 160 L 760 192',
-    volatile: 'M 20 125 L 130 55 L 250 170 L 370 42 L 500 155 L 630 75 L 760 105',
-  };
-  const d = paths[trend] || paths.volatile;
-  const totalLen = 960;
+  const frame = useCurrentFrame();
+  const baseHeights = trend === 'up'
+    ? [30, 42, 38, 56, 52, 70, 68, 86, 82, 96, 108, 120]
+    : trend === 'down'
+      ? [118, 106, 112, 94, 88, 76, 82, 64, 58, 46, 50, 36]
+      : [65, 92, 48, 104, 56, 88, 44, 96, 62, 110, 74, 86];
+
+  const pulse = Math.sin(frame * 0.14) * 6;
+  const scanX = (frame * 12) % 820;
 
   return (
-    <svg width="100%" viewBox="0 0 780 215" style={{ overflow: 'visible' }}>
-      <defs>
-        <linearGradient id="v5ChartGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="1" />
-        </linearGradient>
-      </defs>
-      {[55, 110, 165].map((y) => (
-        <line key={y} x1="0" y1={y} x2="780" y2={y} stroke="rgba(255,255,255,0.1)" strokeDasharray="6 8" />
+    <svg width="100%" viewBox="0 0 780 185" style={{ overflow: 'visible' }}>
+      {[45, 90, 135].map((y) => (
+        <line key={y} x1="0" y1={y} x2="780" y2={y} stroke="rgba(255,255,255,0.08)" strokeDasharray="6 8" />
       ))}
-      <path
-        d={d}
-        fill="none"
-        stroke="url(#v5ChartGrad)"
-        strokeWidth="10"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={totalLen}
-        strokeDashoffset={totalLen * (1 - draw)}
-      />
-      <circle
-        cx={interpolate(draw, [0, 1], [20, 760])}
-        cy={
-          trend === 'up'
-            ? interpolate(draw, [0, 1], [190, 28])
-            : trend === 'down'
-              ? interpolate(draw, [0, 1], [35, 192])
-              : 105 + Math.sin(draw * 12) * 32
-        }
-        r={13}
-        fill={color}
-      />
+
+      {/* Moving radar scan line */}
+      <line x1={scanX} y1="0" x2={scanX} y2="175" stroke={color} strokeWidth="2" opacity="0.35" />
+
+      {/* Continuously breathing candlesticks */}
+      {baseHeights.map((h, i) => {
+        const wobble = Math.sin(frame * 0.15 + i * 0.7) * 10;
+        const barH = Math.max(20, h + wobble);
+        const x = 28 + i * 62;
+        const y = 165 - barH;
+        const isBull = i % 3 !== 1 ? trend !== 'down' : trend === 'down';
+        const c = isBull ? EMERALD : CRIMSON;
+
+        return (
+          <g key={i}>
+            <line x1={x + 14} y1={y - 14} x2={x + 14} y2={175} stroke={c} strokeWidth="3.5" opacity="0.7" />
+            <rect
+              x={x}
+              y={y}
+              width="28"
+              height={Math.max(18, barH * 0.55)}
+              rx="6"
+              fill={c}
+              opacity={0.9}
+            />
+          </g>
+        );
+      })}
+
+      {/* Floating live dot */}
+      <circle cx={730} cy={90 + pulse} r={10} fill={color} />
+      <circle cx={730} cy={90 + pulse} r={18 + Math.abs(pulse)} fill="none" stroke={color} strokeWidth="2" opacity="0.45" />
     </svg>
   );
 };
 
-// Persistent 4-step chapter stepper at bottom (inspired by video_1.mp4)
+// Scene 1: Hero card with live candlesticks & sweeping indicator
+const HookCard: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const pop = spring({ frame, fps, config: { damping: 12, stiffness: 200 } });
+  const floatY = Math.sin(frame * 0.08) * 6;
+
+  return (
+    <div
+      style={{
+        padding: '38px 34px 32px',
+        borderRadius: 30,
+        background: '#0D1219',
+        border: `3px solid ${accent}`,
+        boxShadow: `0 24px 70px rgba(0,0,0,0.65), 0 0 34px ${accent}22`,
+        transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])}) translateY(${floatY}px)`,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 14,
+          paddingBottom: 12,
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
+        }}
+      >
+        <span style={{ fontSize: 21, fontWeight: 800, color: '#94A3B8', letterSpacing: 2 }}>
+          ● LIVE MARKET PULSE
+        </span>
+        <WaveformBars color={accent} count={6} height={30} />
+      </div>
+
+      <div
+        style={{
+          fontSize: 80,
+          fontWeight: 900,
+          color: accent,
+          textAlign: 'center',
+          lineHeight: 1.05,
+          marginBottom: 14,
+          letterSpacing: -1.5,
+        }}
+      >
+        {scene.big_stat}
+      </div>
+
+      <LiveMarketSVG trend={scene.chart_trend || 'volatile'} color={accent} />
+
+      <div
+        style={{
+          marginTop: 14,
+          padding: '14px 20px',
+          borderRadius: 14,
+          background: 'rgba(255,255,255,0.06)',
+          fontSize: 28,
+          color: '#F1F5F9',
+          fontWeight: 600,
+          textAlign: 'center',
+        }}
+      >
+        {scene.subtext}
+      </div>
+    </div>
+  );
+};
+
+// Scene 2: Flowchart with continuous travelling pulse dots
+const ProcessFlowScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const steps = scene.steps || [];
+  // Cycles active glow across 0 -> 1 -> 2 continuously so the scene never freezes
+  const activeCycle = Math.floor(frame / Math.round(fps * 1.4)) % Math.max(steps.length, 1);
+  const pulseY = (frame * 2.4) % 52;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+      {steps.map((st, idx) => {
+        const startFrame = idx * Math.round(fps * 0.7);
+        const pop = spring({ frame: frame - startFrame, fps, config: { damping: 12, stiffness: 210 } });
+        const isLit = idx === activeCycle;
+
+        return (
+          <React.Fragment key={idx}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 26,
+                padding: '28px 32px',
+                borderRadius: 24,
+                background: isLit ? '#141B26' : '#0F141D',
+                border: `2.5px solid ${isLit ? accent : 'rgba(255,255,255,0.16)'}`,
+                transform: `translateX(${interpolate(pop, [0, 1], [-52, 0])}px) scale(${isLit ? 1.03 : 1})`,
+                opacity: Math.max(0.2, pop),
+                boxShadow: isLit ? `0 18px 46px ${accent}26` : 'none',
+              }}
+            >
+              <div
+                style={{
+                  minWidth: 78,
+                  height: 78,
+                  borderRadius: 20,
+                  background: isLit ? accent : 'rgba(255,255,255,0.1)',
+                  color: isLit ? '#070A0E' : '#FFFFFF',
+                  fontSize: 32,
+                  fontWeight: 900,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {st.code}
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 36, fontWeight: 800, color: '#FFFFFF' }}>{st.label}</div>
+                <div style={{ fontSize: 27, color: '#CBD5E1', marginTop: 4 }}>{st.detail}</div>
+              </div>
+              <svg width="34" height="34" viewBox="0 0 34 34">
+                <circle cx="17" cy="17" r="14" fill="none" stroke={accent} strokeWidth="2.5" opacity={isLit ? 1 : 0.25} />
+                <circle cx="17" cy="17" r={isLit ? 6 + Math.sin(frame * 0.25) * 2 : 4} fill={accent} />
+              </svg>
+            </div>
+
+            {idx < steps.length - 1 && (
+              <div style={{ height: 52, display: 'flex', alignItems: 'center', paddingLeft: 68 }}>
+                <svg width="24" height="52" viewBox="0 0 24 52">
+                  <line x1="12" y1="0" x2="12" y2="48" stroke={accent} strokeWidth="4" strokeDasharray="6 6" opacity="0.5" />
+                  <circle cx="12" cy={pulseY} r="6" fill={accent} />
+                </svg>
+              </div>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+// Scene 3: Animated SVG circular ring gauges
+const ImpactScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {(scene.items || []).map((item, i) => {
+        const startFrame = i * Math.round(fps * 0.65);
+        const enter = spring({ frame: frame - startFrame, fps, config: { damping: 13, stiffness: 200 } });
+        const target = Math.min(96, Math.max(25, item.strength || 65));
+        const pct = interpolate(frame, [startFrame + 4, startFrame + Math.round(fps * 1.1)], [0, target], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        });
+        const color = item.direction === 'up' ? EMERALD : item.direction === 'down' ? CRIMSON : AMBER;
+        const r = 42;
+        const circ = 2 * Math.PI * r;
+        const dashOffset = circ * (1 - pct / 100);
+        const bob = Math.sin(frame * 0.14 + i * 1.4) * 3.5;
+
+        return (
+          <div
+            key={i}
+            style={{
+              padding: '24px 28px',
+              borderRadius: 24,
+              background: '#0D1219',
+              border: `2px solid ${color}66`,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 24,
+              opacity: enter,
+              transform: `translateY(${interpolate(enter, [0, 1], [32, 0])}px)`,
+            }}
+          >
+            {/* Radial SVG Gauge */}
+            <svg width="106" height="106" viewBox="0 0 106 106" style={{ minWidth: 106 }}>
+              <circle cx="53" cy="53" r={r} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="10" />
+              <circle
+                cx="53"
+                cy="53"
+                r={r}
+                fill="none"
+                stroke={color}
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={circ}
+                strokeDashoffset={dashOffset}
+                transform="rotate(-90 53 53)"
+              />
+              <text x="53" y="61" textAnchor="middle" fill="#FFFFFF" fontSize="26" fontWeight="900">
+                {Math.round(pct)}%
+              </text>
+            </svg>
+
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 34, fontWeight: 800, color: '#FFFFFF' }}>{item.asset}</div>
+              <div style={{ fontSize: 25, color: '#94A3B8', marginTop: 4 }}>{item.note}</div>
+            </div>
+
+            <div
+              style={{
+                padding: '10px 18px',
+                borderRadius: 12,
+                background: `${color}22`,
+                border: `1.5px solid ${color}`,
+                color,
+                fontSize: 22,
+                fontWeight: 900,
+                transform: `translateY(${bob}px)`,
+              }}
+            >
+              {item.direction === 'up' ? '▲ ' : item.direction === 'down' ? '▼ ' : '● '}
+              {item.tag}
+            </div>
+          </div>
+        );
+      })}
+      <div style={{ textAlign: 'right', fontSize: 20, fontWeight: 700, color: accent, opacity: 0.8 }}>
+        ● LIVE IMPACT MATRIX
+      </div>
+    </div>
+  );
+};
+
+// Scene 4: Rotating orbital SVG emblem + dual social cards
+const TakeawayCard: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const pop = spring({ frame, fps, config: { damping: 12, stiffness: 190 } });
+  const rot = frame * 1.4;
+
+  return (
+    <div
+      style={{
+        padding: '38px 36px',
+        borderRadius: 30,
+        background: '#0E1219',
+        border: `3px solid ${accent}`,
+        boxShadow: `0 24px 70px rgba(0,0,0,0.65), 0 0 36px ${accent}24`,
+        transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])})`,
+      }}
+    >
+      {/* Continuously rotating orbital badge */}
+      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
+        <svg width="112" height="112" viewBox="0 0 112 112">
+          <g transform={`rotate(${rot} 56 56)`}>
+            <circle cx="56" cy="56" r="46" fill="none" stroke={accent} strokeWidth="3" strokeDasharray="16 10" />
+            <circle cx="56" cy="10" r="6" fill={accent} />
+          </g>
+          <g transform={`rotate(${-rot * 0.7} 56 56)`}>
+            <circle cx="56" cy="56" r="32" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="2" strokeDasharray="8 8" />
+          </g>
+          <text x="56" y="64" textAnchor="middle" fill={accent} fontSize="26" fontWeight="900">
+            MM
+          </text>
+        </svg>
+      </div>
+
+      <div style={{ fontSize: 36, fontWeight: 800, lineHeight: 1.32, color: '#FFFFFF', textAlign: 'center' }}>
+        {scene.action_point}
+      </div>
+
+      <div
+        style={{
+          marginTop: 28,
+          paddingTop: 24,
+          borderTop: '1px solid rgba(255,255,255,0.14)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '18px 24px',
+            borderRadius: 16,
+            background: 'rgba(255,255,255,0.06)',
+            border: '1px solid rgba(255,255,255,0.14)',
+          }}
+        >
+          <span style={{ fontSize: 22, fontWeight: 700, color: '#94A3B8' }}>INSTAGRAM</span>
+          <span style={{ fontSize: 28, fontWeight: 900, color: accent }}>{IG_HANDLE}</span>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '18px 24px',
+            borderRadius: 16,
+            background: 'rgba(255,255,255,0.06)',
+            border: '1px solid rgba(255,255,255,0.14)',
+          }}
+        >
+          <span style={{ fontSize: 22, fontWeight: 700, color: '#94A3B8' }}>YOUTUBE</span>
+          <span style={{ fontSize: 28, fontWeight: 900, color: '#FFFFFF' }}>{YT_HANDLE}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const BottomStepper: React.FC<{ activeIdx: number; accent: string }> = ({ activeIdx, accent }) => {
   const labels = ['Hook', 'Flow', 'Impact', 'Action'];
   return (
@@ -133,7 +444,6 @@ const BottomStepper: React.FC<{ activeIdx: number; accent: string }> = ({ active
         justifyContent: 'space-between',
       }}
     >
-      {/* Background track */}
       <div
         style={{
           position: 'absolute',
@@ -173,19 +483,11 @@ const BottomStepper: React.FC<{ activeIdx: number; accent: string }> = ({ active
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: active ? `0 0 22px ${accent}88` : 'none',
               }}
             >
               {done ? '✓' : i + 1}
             </div>
-            <span
-              style={{
-                fontSize: 20,
-                fontWeight: active ? 800 : 600,
-                color: active ? '#FFFFFF' : '#94A3B8',
-                letterSpacing: 0.4,
-              }}
-            >
+            <span style={{ fontSize: 20, fontWeight: active ? 800 : 600, color: active ? '#FFFFFF' : '#94A3B8' }}>
               {label}
             </span>
           </div>
@@ -195,7 +497,6 @@ const BottomStepper: React.FC<{ activeIdx: number; accent: string }> = ({ active
   );
 };
 
-// Soft blurred background image + fast Ken Burns + orbital rings
 const SceneBackground: React.FC<{ bgImage?: string | null; accent: string; durationInFrames: number }> = ({
   bgImage, accent, durationInFrames,
 }) => {
@@ -219,8 +520,7 @@ const SceneBackground: React.FC<{ bgImage?: string | null; accent: string; durat
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            // Soft blur hides any garbled AI text in background monitors
-            filter: 'blur(4px) brightness(0.42) contrast(1.08)',
+            filter: 'blur(4px) brightness(0.4) contrast(1.08)',
             transform: `scale(${zoom}) translateY(${panY}px)`,
           }}
         />
@@ -233,317 +533,12 @@ const SceneBackground: React.FC<{ bgImage?: string | null; accent: string; durat
           }}
         />
       )}
-      {/* Subtle orbital ring floor inspired by video_1.mp4 */}
-      <svg
-        width="1080"
-        height="1920"
-        viewBox="0 0 1080 1920"
-        style={{ position: 'absolute', inset: 0, opacity: 0.25 }}
-      >
-        <ellipse cx="540" cy="1440" rx="430" ry="92" fill="none" stroke={accent} strokeWidth="2.5" />
-        <ellipse cx="540" cy="1440" rx="310" ry="62" fill="none" stroke={accent} strokeWidth="1.5" strokeDasharray="10 10" />
-      </svg>
       <AbsoluteFill
         style={{
           background: 'linear-gradient(180deg, rgba(6,8,12,0.82) 0%, rgba(6,8,12,0.38) 42%, rgba(6,8,12,0.92) 100%)',
         }}
       />
     </AbsoluteFill>
-  );
-};
-
-// Scene 1: Flip-board hero stat card with live chart & waveforms
-const HookCard: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const pop = spring({ frame, fps, config: { damping: 11, stiffness: 200 } });
-  const tilt = interpolate(pop, [0, 1], [-4, 0]);
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
-      {/* Tactile flip-board stat box */}
-      <div
-        style={{
-          padding: '40px 36px 34px',
-          borderRadius: 30,
-          background: '#0E1219',
-          border: `3px solid ${accent}`,
-          boxShadow: `0 24px 70px rgba(0,0,0,0.65), 0 0 40px ${accent}22`,
-          transform: `scale(${interpolate(pop, [0, 1], [0.88, 1])}) rotate(${tilt}deg)`,
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 18,
-            paddingBottom: 14,
-            borderBottom: '1px solid rgba(255,255,255,0.12)',
-          }}
-        >
-          <span style={{ fontSize: 22, fontWeight: 800, color: '#94A3B8', letterSpacing: 2 }}>
-            LIVE SIGNAL
-          </span>
-          <WaveformBars color={accent} count={6} height={34} />
-        </div>
-
-        <div
-          style={{
-            fontSize: 82,
-            fontWeight: 900,
-            color: accent,
-            textAlign: 'center',
-            lineHeight: 1.05,
-            marginBottom: 16,
-            letterSpacing: -1.5,
-          }}
-        >
-          {scene.big_stat}
-        </div>
-
-        <AnimatedChartSVG trend={scene.chart_trend || 'volatile'} color={accent} frame={frame} fps={fps} />
-
-        <div
-          style={{
-            marginTop: 18,
-            padding: '14px 20px',
-            borderRadius: 14,
-            background: 'rgba(255,255,255,0.06)',
-            fontSize: 28,
-            color: '#F1F5F9',
-            fontWeight: 600,
-            textAlign: 'center',
-          }}
-        >
-          {scene.subtext}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// Scene 2: Snappy step-by-step flow with animated vertical connector pulses
-const ProcessFlowScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const steps = scene.steps || [];
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-      {steps.map((st, idx) => {
-        const startFrame = idx * Math.round(fps * 0.95);
-        const pop = spring({ frame: frame - startFrame, fps, config: { damping: 12, stiffness: 210 } });
-        const lineDraw = interpolate(frame, [startFrame + 6, startFrame + Math.round(fps * 0.65)], [0, 1], {
-          extrapolateLeft: 'clamp',
-          extrapolateRight: 'clamp',
-        });
-
-        return (
-          <React.Fragment key={idx}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 26,
-                padding: '28px 32px',
-                borderRadius: 24,
-                background: '#0F141D',
-                border: `2.5px solid ${pop > 0.45 ? accent : 'rgba(255,255,255,0.16)'}`,
-                transform: `translateX(${interpolate(pop, [0, 1], [-64, 0])}px) scale(${interpolate(pop, [0, 1], [0.92, 1])})`,
-                opacity: Math.max(0.15, pop),
-                boxShadow: pop > 0.7 ? '0 18px 46px rgba(0,0,0,0.55)' : 'none',
-              }}
-            >
-              <div
-                style={{
-                  minWidth: 78,
-                  height: 78,
-                  borderRadius: 20,
-                  background: accent,
-                  color: '#070A0E',
-                  fontSize: 32,
-                  fontWeight: 900,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transform: `rotate(${interpolate(pop, [0, 1], [-10, 0])}deg)`,
-                }}
-              >
-                {st.code}
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 36, fontWeight: 800, color: '#FFFFFF' }}>{st.label}</div>
-                <div style={{ fontSize: 27, color: '#CBD5E1', marginTop: 4 }}>{st.detail}</div>
-              </div>
-              {pop > 0.8 && (
-                <div style={{ fontSize: 26, fontWeight: 900, color: accent }}>→</div>
-              )}
-            </div>
-
-            {idx < steps.length - 1 && (
-              <div style={{ height: 52, display: 'flex', alignItems: 'center', paddingLeft: 68 }}>
-                <svg width="24" height="52" viewBox="0 0 24 52">
-                  <line x1="12" y1="0" x2="12" y2={42 * lineDraw} stroke={accent} strokeWidth="6" strokeLinecap="round" />
-                  {lineDraw > 0.8 && <polygon points="4,36 20,36 12,50" fill={accent} />}
-                </svg>
-              </div>
-            )}
-          </React.Fragment>
-        );
-      })}
-    </div>
-  );
-};
-
-// Scene 3: Editorial comparison terminal card (inspired by video_2.mp4)
-const ImpactScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
-  return (
-    <div
-      style={{
-        padding: '32px 30px',
-        borderRadius: 28,
-        background: '#0D1118',
-        border: '2px solid rgba(255,255,255,0.16)',
-        boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 24,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingBottom: 14,
-          borderBottom: '1px solid rgba(255,255,255,0.12)',
-          fontSize: 20,
-          fontWeight: 800,
-          color: '#94A3B8',
-          letterSpacing: 1.5,
-        }}
-      >
-        <span>IMPACT MATRIX</span>
-        <span style={{ color: accent }}>● LIVE BREAKDOWN</span>
-      </div>
-
-      {(scene.items || []).map((item, i) => {
-        const startFrame = i * Math.round(fps * 0.75);
-        const enter = spring({ frame: frame - startFrame, fps, config: { damping: 13, stiffness: 200 } });
-        const target = Math.min(96, Math.max(25, item.strength || 65));
-        const barFill = interpolate(frame, [startFrame + 4, startFrame + Math.round(fps * 0.9)], [0, target], {
-          extrapolateLeft: 'clamp',
-          extrapolateRight: 'clamp',
-        });
-        const color = item.direction === 'up' ? EMERALD : item.direction === 'down' ? CRIMSON : AMBER;
-
-        return (
-          <div
-            key={i}
-            style={{
-              opacity: enter,
-              transform: `translateY(${interpolate(enter, [0, 1], [28, 0])}px)`,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <div>
-                <div style={{ fontSize: 34, fontWeight: 800, color: '#FFFFFF' }}>{item.asset}</div>
-                <div style={{ fontSize: 24, color: '#94A3B8', marginTop: 2 }}>{item.note}</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span style={{ fontSize: 28, fontWeight: 900, color }}>{Math.round(barFill)}%</span>
-                <span
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: 10,
-                    background: `${color}22`,
-                    border: `1.5px solid ${color}`,
-                    color,
-                    fontSize: 20,
-                    fontWeight: 900,
-                  }}
-                >
-                  {item.direction === 'up' ? '▲ ' : item.direction === 'down' ? '▼ ' : '● '}
-                  {item.tag}
-                </span>
-              </div>
-            </div>
-            <div style={{ width: '100%', height: 18, background: 'rgba(255,255,255,0.1)', borderRadius: 99, overflow: 'hidden' }}>
-              <div style={{ width: `${barFill}%`, height: '100%', background: color, borderRadius: 99 }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
-// Scene 4: Branded dual-platform CTA card (IG + YouTube exact handles)
-const TakeawayCard: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const pop = spring({ frame, fps, config: { damping: 12, stiffness: 190 } });
-
-  return (
-    <div
-      style={{
-        padding: '44px 38px',
-        borderRadius: 30,
-        background: '#0E1219',
-        border: `3px solid ${accent}`,
-        boxShadow: `0 24px 70px rgba(0,0,0,0.65), 0 0 36px ${accent}24`,
-        transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])})`,
-      }}
-    >
-      <div style={{ fontSize: 38, fontWeight: 800, lineHeight: 1.32, color: '#FFFFFF' }}>
-        {scene.action_point}
-      </div>
-
-      <div
-        style={{
-          marginTop: 34,
-          paddingTop: 28,
-          borderTop: '1px solid rgba(255,255,255,0.14)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '18px 24px',
-            borderRadius: 16,
-            background: 'rgba(255,255,255,0.06)',
-            border: '1px solid rgba(255,255,255,0.14)',
-          }}
-        >
-          <span style={{ fontSize: 22, fontWeight: 700, color: '#94A3B8' }}>INSTAGRAM</span>
-          <span style={{ fontSize: 28, fontWeight: 900, color: accent }}>{IG_HANDLE}</span>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '18px 24px',
-            borderRadius: 16,
-            background: 'rgba(255,255,255,0.06)',
-            border: '1px solid rgba(255,255,255,0.14)',
-          }}
-        >
-          <span style={{ fontSize: 22, fontWeight: 700, color: '#94A3B8' }}>YOUTUBE</span>
-          <span style={{ fontSize: 28, fontWeight: 900, color: '#FFFFFF' }}>{YT_HANDLE}</span>
-        </div>
-      </div>
-    </div>
   );
 };
 
@@ -601,7 +596,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const t = frame / fps;
-  // Blend topic color with crisp acid-lime default for high contrast
   const accent = props.accent_color || LIME;
   const progress = (frame / Math.max(durationInFrames - 1, 1)) * 100;
   const activeCaption = props.captions.find((c) => t >= c.start && t <= c.end + 0.16);
@@ -636,22 +630,11 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         );
       })}
 
-      {/* Top progress bar */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 8, background: 'rgba(255,255,255,0.12)' }}>
         <div style={{ height: '100%', width: `${progress}%`, background: accent }} />
       </div>
 
-      {/* Centered top handle pill (inspired by video_1.mp4) */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 46,
-          left: 0,
-          right: 0,
-          display: 'flex',
-          justifyContent: 'center',
-        }}
-      >
+      <div style={{ position: 'absolute', top: 46, left: 0, right: 0, display: 'flex', justifyContent: 'center' }}>
         <div
           style={{
             padding: '10px 28px',
@@ -661,14 +644,12 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
             fontSize: 24,
             fontWeight: 800,
             color: accent,
-            letterSpacing: 0.4,
           }}
         >
           {IG_HANDLE}
         </div>
       </div>
 
-      {/* Crisp pill caption above the stepper */}
       {activeCaption && (
         <div style={{ position: 'absolute', bottom: 162, left: 48, right: 48, textAlign: 'center' }}>
           <span
@@ -681,7 +662,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
               fontSize: 38,
               fontWeight: 900,
               color: '#FFFFFF',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.6)',
             }}
           >
             {activeCaption.text}
@@ -689,7 +669,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         </div>
       )}
 
-      {/* Persistent 4-step bottom chapter stepper */}
       <BottomStepper activeIdx={currentStep} accent={accent} />
 
       <Sequence from={0}>
