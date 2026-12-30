@@ -2,20 +2,22 @@ import { Composition } from 'remotion';
 import { MainVideo, VideoProps } from './MainVideo';
 
 const defaultProps: VideoProps = {
-  category: 'Personal Finance',
-  accent_color: '#10B981',
-  hook: 'Where Every Rupee Goes',
-  subhook: 'A quick 2026 cost breakdown',
-  visual_type: 'bar_chart',
-  headline_stat: '3.4x',
-  data_points: [
-    { label: 'Housing', value: 85, display: '42%' },
-    { label: 'Food & Daily', value: 55, display: '26%' },
-    { label: 'Investments', value: 42, display: '20%' },
-  ],
-  takeaway: 'Automate savings before lifestyle costs grow.',
+  category: 'Market Impact',
+  accent_color: '#F59E0B',
   durationInSeconds: 12,
   captions: [],
+  scenes: [
+    {
+      id: 'hook',
+      kicker: 'BREAKING SHIFT',
+      headline: 'Crude Spikes, Markets Watch',
+      big_stat: 'HIGH VOLATILITY',
+      subtext: 'What it means for Indian investors',
+      narration: 'Preview scene',
+      start: 0,
+      end: 12,
+    },
+  ],
 };
 
 export const RemotionRoot = () => (
@@ -27,7 +29,7 @@ export const RemotionRoot = () => (
     fps={30}
     defaultProps={defaultProps}
     calculateMetadata={({ props }) => ({
-      durationInFrames: Math.ceil((props.durationInSeconds || 30) * 30),
+      durationInFrames: Math.ceil((props.durationInSeconds || 35) * 30),
     })}
   />
 );
