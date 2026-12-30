@@ -2,7 +2,14 @@ import fs from 'fs';
 import Parser from 'rss-parser';
 import { GoogleGenAI } from '@google/genai';
 
-const parser = new Parser();
+const parser = new Parser({
+  headers: {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+  },
+  timeout: 15000,
+});
+
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const TOPICS = [
@@ -10,34 +17,65 @@ const TOPICS = [
     name: 'Global Markets & War',
     series: 'MARKET ALERT • PART 1',
     accent: '#EF4444',
-    url: 'https://news.google.com/rss/search?q=(war+OR+oil+OR+crude+OR+Iran+OR+middle+east)+stock+market+gold&hl=en-IN&gl=IN&ceid=IN:en',
+    urls: [
+      'https://news.google.com/rss/search?q=(war+OR+oil+OR+crude+OR+Iran+OR+middle+east)+stock+market+gold&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://www.livemint.com/rss/markets',
+      'https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms',
+    ],
   },
   {
     name: 'Gold & Silver',
     series: 'COMMODITY RADAR',
     accent: '#F59E0B',
-    url: 'https://news.google.com/rss/search?q=(gold+rate+OR+silver+rate+OR+gold+price)+India+global&hl=en-IN&gl=IN&ceid=IN:en',
+    urls: [
+      'https://news.google.com/rss/search?q=(gold+rate+OR+silver+rate+OR+gold+price)+India+global&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://www.livemint.com/rss/money',
+      'https://economictimes.indiatimes.com/markets/commodities/rssfeeds/1808152121.cms',
+    ],
   },
   {
     name: 'New AI Tools',
     series: 'AI PLAYBOOK',
     accent: '#38BDF8',
-    url: 'https://news.google.com/rss/search?q=(OpenAI+OR+Gemini+OR+Claude+OR+"AI+tool")+launch+OR+update&hl=en-IN&gl=IN&ceid=IN:en',
+    urls: [
+      'https://news.google.com/rss/search?q=(OpenAI+OR+Gemini+OR+Claude+OR+"AI+tool")+launch+OR+update&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://feeds.feedburner.com/TechCrunch/',
+      'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml',
+    ],
   },
   {
     name: 'Stocks & Economy',
     series: 'MONEY STORY • PART 1',
     accent: '#10B981',
-    url: 'https://news.google.com/rss/search?q=(Nifty+OR+Sensex+OR+RBI+OR+Fed+rate)+impact+investors&hl=en-IN&gl=IN&ceid=IN:en',
+    urls: [
+      'https://news.google.com/rss/search?q=(Nifty+OR+Sensex+OR+RBI+OR+Fed+rate)+impact+investors&hl=en-IN&gl=IN&ceid=IN:en',
+      'https://www.livemint.com/rss/markets',
+      'https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms',
+    ],
   },
 ];
 
+async function fetchFreshStories(urls, seen) {
+  for (const url of urls) {
+    try {
+      const feed = await parser.parseURL(url);
+      const fresh = (feed.items || []).filter((i) => i.link && !seen.includes(i.link)).slice(0, 15);
+      if (fresh.length) {
+        console.log(`Loaded ${fresh.length} fresh stories from: ${url}`);
+        return fresh;
+      }
+    } catch (err) {
+      console.log(`Feed failed (${err.message}), trying backup: ${url}`);
+    }
+  }
+  return [];
+}
+
 const pick = TOPICS[new Date().getDay() % TOPICS.length];
 const seen = JSON.parse(fs.readFileSync('data/seen_topics.json', 'utf8'));
-const feed = await parser.parseURL(pick.url);
-const fresh = feed.items.filter(i => i.link && !seen.includes(i.link)).slice(0, 15);
+const fresh = await fetchFreshStories(pick.urls, seen);
 
-if (!fresh.length) throw new Error('No fresh stories found today.');
+if (!fresh.length) throw new Error('No fresh stories found from any feed today.');
 
 const prompt = `You are a creative visual storyteller for a high-retention finance & tech infographic Reel channel.
 Pick the single most urgent, debate-worthy, helpful story from the list below.
@@ -101,7 +139,7 @@ Rules:
 - Write naturally—no words like "staggering", "delve", "unlock", or "game-changer".
 
 Stories:
-${JSON.stringify(fresh.map(i => ({ title: i.title, link: i.link, snippet: (i.contentSnippet || '').slice(0, 260) })))}`;
+${JSON.stringify(fresh.map((i) => ({ title: i.title, link: i.link, snippet: (i.contentSnippet || '').slice(0, 260) })))}`;
 
 let res;
 for (let attempt = 1; attempt <= 3; attempt++) {
