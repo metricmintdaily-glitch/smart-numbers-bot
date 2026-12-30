@@ -1,23 +1,19 @@
 import asyncio
+import base64
 import json
 import os
 import re
 import subprocess
+import urllib.error
+import urllib.request
 import edge_tts
 
-VOICE_CANDIDATES = [
-    os.environ.get("TTS_VOICE", "en-IN-PrabhatNeural"),
-    "en-IN-NeerjaNeural",
-]
-RATE = os.environ.get("TTS_RATE", "+12%")
-PITCH = os.environ.get("TTS_PITCH", "+0Hz")
+ELEVEN_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+ELEVEN_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb").strip()
+ELEVEN_MODEL_ID = os.environ.get("ELEVENLABS_MODEL_ID", "eleven_flash_v2_5")
 
-SPOKEN_REPLACEMENTS = {}
-
-
-def to_spoken_text(text: str) -> str:
-    # Keep acronyms intact so WordBoundary token counts match display captions
-    return text
+FALLBACK_VOICE = os.environ.get("TTS_VOICE", "en-IN-PrabhatNeural")
+FALLBACK_RATE = os.environ.get("TTS_RATE", "+12%")
 
 
 def get_duration(audio_path: str) -> float:
@@ -34,7 +30,11 @@ def detect_leading_silence(audio_path: str, threshold_db: int = -38) -> float:
         "-af", f"silencedetect=noise={threshold_db}dB:d=0.05",
         "-f", "null", "-",
     ], capture_output=True, text=True)
-    match = re.search(r"silence_start:\s*0(?:\.0+)?\s*.*?silence_end:\s*([0-9.]+)", res.stderr, re.S)
+    match = re.search(
+        r"silence_start:\s*0(?:\.0+)?\s*.*?silence_end:\s*([0-9.]+)",
+        res.stderr,
+        re.S,
+    )
     if match:
         return min(float(match.group(1)), 0.35)
     return 0.0
@@ -56,9 +56,63 @@ def trim_and_polish(raw_path: str, clean_path: str, lead_trim: float) -> None:
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-async def synth_scene(text: str, mp3_path: str, voice: str):
+def synth_elevenlabs(text: str, mp3_path: str):
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE_ID}/with-timestamps"
+    payload = json.dumps({
+        "text": text,
+        "model_id": ELEVEN_MODEL_ID,
+        "voice_settings": {
+            "stability": 0.45,
+            "similarity_boost": 0.78,
+            "style": 0.25,
+        },
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "xi-api-key": ELEVEN_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+
+    with open(mp3_path, "wb") as f:
+        f.write(base64.b64decode(res["audio_base64"]))
+
+    align = res.get("alignment") or {}
+    chars = align.get("characters", [])
+    starts = align.get("character_start_times_seconds", [])
+    ends = align.get("character_end_times_seconds", [])
+
+    words = []
+    cur = ""
+    w_start = None
+    w_end = 0.0
+    for ch, st, en in zip(chars, starts, ends):
+        if ch.isspace():
+            if cur:
+                words.append({"text": cur, "start": w_start, "end": w_end})
+                cur = ""
+                w_start = None
+        else:
+            if w_start is None:
+                w_start = st
+            cur += ch
+            w_end = en
+    if cur:
+        words.append({"text": cur, "start": w_start, "end": w_end})
+
+    return words
+
+
+async def synth_edge_tts(text: str, mp3_path: str, voice: str):
     communicate = edge_tts.Communicate(
-        text, voice, rate=RATE, pitch=PITCH, boundary="WordBoundary"
+        text, voice, rate=FALLBACK_RATE, boundary="WordBoundary"
     )
     words = []
     with open(mp3_path, "wb") as f:
@@ -110,35 +164,24 @@ def build_caption_chunks(display_text: str, words: list, offset: float, total_du
     return chunks
 
 
-async def render_all_scenes_with_voice(data, voice: str):
-    """Renders ALL scenes with one consistent voice so it never switches mid-video."""
+async def render_all(data: dict, provider: str):
     concat_lines = []
     all_captions = []
     scene_timings = []
     cursor = 0.0
 
     for idx, scene in enumerate(data["scenes"]):
-        if idx > 0:
-            # Short spacing to avoid Edge TTS rate-limiting (close code 1006)
+        if provider == "edge" and idx > 0:
             await asyncio.sleep(4.0)
 
         raw_path = f"build/parts/scene_{idx}_raw.mp3"
         clean_path = f"build/parts/scene_{idx}.mp3"
         display_text = scene["narration"].strip()
-        spoken_text = to_spoken_text(display_text)
 
-        words = None
-        for attempt in range(4):
-            try:
-                words = await synth_scene(spoken_text, raw_path, voice)
-                break
-            except Exception as e:
-                wait_s = 3.0 * (attempt + 1)
-                print(f"[{voice}] scene {idx} attempt {attempt + 1} failed ({e}); retrying in {wait_s:.0f}s")
-                await asyncio.sleep(wait_s)
-
-        if words is None:
-            raise RuntimeError(f"TTS failed on scene {idx} with {voice}")
+        if provider == "elevenlabs":
+            words = synth_elevenlabs(display_text, raw_path)
+        else:
+            words = await synth_edge_tts(display_text, raw_path, FALLBACK_VOICE)
 
         lead_trim = detect_leading_silence(raw_path)
         trim_and_polish(raw_path, clean_path, lead_trim)
@@ -159,22 +202,23 @@ async def main():
         data = json.load(f)
 
     os.makedirs("build/parts", exist_ok=True)
-    used_voice = None
-    last_err = None
+    provider_used = None
 
-    for voice in VOICE_CANDIDATES:
+    if ELEVEN_API_KEY:
         try:
-            print(f"Synthesizing all scenes with consistent voice: {voice}")
-            concat_lines, all_captions, scene_timings = await render_all_scenes_with_voice(data, voice)
-            used_voice = voice
-            break
+            print(f"Trying ElevenLabs ({ELEVEN_MODEL_ID}, voice={ELEVEN_VOICE_ID})...")
+            concat_lines, all_captions, scene_timings = await render_all(data, "elevenlabs")
+            provider_used = f"elevenlabs:{ELEVEN_MODEL_ID}"
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="ignore")[:300]
+            print(f"ElevenLabs HTTP {e.code}: {body}")
         except Exception as e:
-            last_err = e
-            print(f"Voice {voice} blocked/failed ({e}). Trying next voice for the ENTIRE video...")
-            await asyncio.sleep(5.0)
+            print(f"ElevenLabs failed: {e}")
 
-    if not used_voice:
-        raise RuntimeError(f"All TTS voices failed. Last error: {last_err}")
+    if not provider_used:
+        print(f"Falling back to consistent edge-tts ({FALLBACK_VOICE}) for entire video...")
+        concat_lines, all_captions, scene_timings = await render_all(data, "edge")
+        provider_used = f"edge-tts:{FALLBACK_VOICE}"
 
     for idx, (s, e) in enumerate(scene_timings):
         data["scenes"][idx]["start"] = s
@@ -198,7 +242,7 @@ async def main():
         json.dump(data, f, indent=2)
 
     print(
-        f"Voice ready ({used_voice}, rate={RATE}): "
+        f"Voice ready ({provider_used}): "
         f"{data['durationInSeconds']}s | {len(data['scenes'])} scenes | {len(all_captions)} captions"
     )
 

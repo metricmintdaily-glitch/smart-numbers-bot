@@ -33,6 +33,9 @@ jobs:
         run: node scripts/1_fetch_and_script.mjs
 
       - name: 2. Generate voiceover & captions
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
         run: python scripts/2_generate_voice.py
 
       - name: 2b. Generate topic-matched scene visuals
