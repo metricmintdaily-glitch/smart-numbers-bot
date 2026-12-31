@@ -38,11 +38,10 @@ jobs:
           ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
         run: python scripts/2_generate_voice.py
 
-      # - name: 2b. Generate topic-matched scene visuals
-      #   env:
-      #     CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      #     CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      #   run: node scripts/2b_fetch_broll.mjs
+      - name: 2b. Pick dynamic theme & generate thumbnail
+        run: |
+          pip install pillow
+          python scripts/2b_generate_thumbnail.py
 
       - name: 2c. Mix royalty-free music bed
         run: python scripts/2c_mix_audio.py
@@ -54,12 +53,12 @@ jobs:
           cd remotion
           npx remotion render MainVideo ../build/output.mp4 --props=../build/script.json
 
-      - name: 4. Upload temporary public MP4 to GitHub Release
+      - name: 4. Upload temporary public MP4 & thumbnail to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest-reel -y || true
-          gh release create latest-reel build/output.mp4 --title "Latest Reel" --notes "Temp video for Meta API"
+          gh release create latest-reel build/output.mp4 build/thumbnail.jpg --title "Latest Reel" --notes "Automated temporary media for Meta publishing"
 
       - name: 5. Publish to YouTube, Instagram & Facebook
         env:
@@ -70,6 +69,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           PUBLIC_VIDEO_URL: "https://github.com/${{ github.repository }}/releases/download/latest-reel/output.mp4"
+          PUBLIC_THUMB_URL: "https://github.com/${{ github.repository }}/releases/download/latest-reel/thumbnail.jpg"
         run: |
           node scripts/3_publish_youtube.mjs
           node scripts/4_publish_meta.mjs

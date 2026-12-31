@@ -21,4 +21,22 @@ const res = await youtube.videos.insert({
   },
   media: { body: fs.createReadStream('build/output.mp4') },
 });
-console.log('YouTube uploaded:', res.data.id);
+
+const videoId = res.data.id;
+console.log('YouTube uploaded:', videoId);
+
+// Attach custom thumbnail (safe fallback so video upload never fails)
+if (fs.existsSync('build/thumbnail.jpg')) {
+  try {
+    await youtube.thumbnails.set({
+      videoId,
+      media: {
+        mimeType: 'image/jpeg',
+        body: fs.createReadStream('build/thumbnail.jpg'),
+      },
+    });
+    console.log('✅ YouTube thumbnail uploaded:', videoId);
+  } catch (err) {
+    console.warn('⚠️ YouTube thumbnail upload skipped:', err.message);
+  }
+}
