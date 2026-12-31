@@ -38,11 +38,11 @@ jobs:
           ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
         run: python scripts/2_generate_voice.py
 
-      - name: 2b. Generate topic-matched scene visuals
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/2b_fetch_broll.mjs
+      # - name: 2b. Generate topic-matched scene visuals
+      #   env:
+      #     CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      #     CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      #   run: node scripts/2b_fetch_broll.mjs
 
       - name: 2c. Mix royalty-free music bed
         run: python scripts/2c_mix_audio.py

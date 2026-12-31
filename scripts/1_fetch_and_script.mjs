@@ -21,8 +21,8 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const TOPICS = [
   {
     name: 'Global Markets & War',
-    series: 'MARKET ALERT',
-    defaultAccent: '#F59E0B',
+    series: 'MARKET EXPLAINER',
+    defaultAccent: '#EA580C',
     urls: [
       'https://news.google.com/rss/search?q=(war+OR+oil+OR+crude+OR+Iran+OR+middle+east)+stock+market+gold+India&hl=en-IN&gl=IN&ceid=IN:en',
       'https://www.livemint.com/rss/markets',
@@ -31,8 +31,8 @@ const TOPICS = [
   },
   {
     name: 'Gold & Silver',
-    series: 'COMMODITY RADAR',
-    defaultAccent: '#F59E0B',
+    series: 'COMMODITY CHECK',
+    defaultAccent: '#D97706',
     urls: [
       'https://news.google.com/rss/search?q=(gold+rate+OR+silver+rate+OR+gold+price)+India&hl=en-IN&gl=IN&ceid=IN:en',
       'https://www.livemint.com/rss/money',
@@ -42,7 +42,7 @@ const TOPICS = [
   {
     name: 'New AI Tools',
     series: 'AI PLAYBOOK',
-    defaultAccent: '#38BDF8',
+    defaultAccent: '#2563EB',
     urls: [
       'https://news.google.com/rss/search?q=(OpenAI+OR+Gemini+OR+Claude+OR+"AI+tool")+launch+OR+update&hl=en-IN&gl=IN&ceid=IN:en',
       'https://feeds.feedburner.com/TechCrunch/',
@@ -52,7 +52,7 @@ const TOPICS = [
   {
     name: 'Stocks & Economy',
     series: 'MARKET CLOSE',
-    defaultAccent: '#F59E0B',
+    defaultAccent: '#059669',
     urls: [
       'https://news.google.com/rss/search?q=(Sensex+OR+Nifty)+(close+OR+closes+OR+ends+OR+settled)+India&hl=en-IN&gl=IN&ceid=IN:en',
       'https://www.livemint.com/rss/markets',
@@ -93,7 +93,7 @@ async function fetchFreshStories(urls, seen) {
         });
       }
       if (collected.length >= 12) {
-        console.log(`Loaded ${collected.length} fresh final-report stories (latest from: ${url})`);
+        console.log(`Loaded ${collected.length} fresh stories from: ${url}`);
         return collected.slice(0, 18);
       }
     } catch (err) {
@@ -120,94 +120,106 @@ const todayIST = new Date().toLocaleDateString('en-IN', {
   day: 'numeric',
 });
 
-const prompt = `You are a senior short-video editor for an Indian retail investor finance & tech Reel channel (IG: @metricmint.daily, YT: @metricmintdaily).
+const prompt = `You are a creative Hinglish short-video writer for an Indian retail investor finance & tech Reel channel (IG: @metricmint.daily, YT: @metricmintdaily).
 Today's date (IST): ${todayIST}.
 
-TASK 1 — SCORE & PICK THE BEST FINAL/VERIFIED STORY
-Score candidates from 1 to 10 on wallet_impact, surprise, debate, visual_potential, freshness.
-Pick the SINGLE highest-scoring story with specific closing figures and clear reasons.
+Format: 2D Whiteboard + Character Duo dialogue between:
+- "rohan": curious young Indian investor asking sharp, relatable questions
+- "priya": calm, smart friend who explains using ONE simple everyday Indian analogy (like chai, kirana khaata, petrol tank, salary budget, EMI, Swiggy order)
 
-TASK 2 — WRITE THE SCRIPT JSON
-Return ONLY valid JSON:
+Language: Natural spoken HINGLISH written in Roman letters (mix of simple Hindi + everyday English like "bill", "market", "impact", "rupee"). NO Devanagari script.
+
+TASK 1 — Pick the SINGLE best story scored on wallet_impact, surprise, debate, visual_potential, freshness.
+Prefer stories with FINAL closing numbers and concrete drivers.
+
+TASK 2 — Return ONLY valid JSON:
 {
   "source_url": "exact link of chosen story",
   "category": "${pick.name}",
   "series_tag": "${pick.series}",
   "overall_direction": "down | up | neutral",
-  "accent_color": "#EF4444 if down, #10B981 if up, ${pick.defaultAccent} if neutral",
+  "accent_color": "#DC2626 if down, #059669 if up, ${pick.defaultAccent} if neutral",
   "story_score": {
     "wallet_impact": 8,
     "surprise": 7,
     "debate": 8,
-    "visual_potential": 7,
+    "visual_potential": 9,
     "freshness": 9,
-    "total": 39,
+    "total": 41,
     "why_picked": "1 short sentence"
   },
-  "visual_metaphor": "Simple physical concept (no buildings/signboards)",
+  "visual_metaphor": "One simple everyday Indian metaphor used in the script (e.g. 'chai ki dukaan ka bill', 'kirana khaata', 'petrol tank budget')",
   "has_real_data": false,
-  "title": "Sharp YouTube Shorts title under 55 chars #Shorts",
-  "caption": "2 crisp lines + 5 relevant hashtags",
-  "pinned_comment": "1 sharp question asking viewers what they think",
+  "title": "Catchy Hinglish YouTube Shorts title under 55 chars #Shorts",
+  "caption": "2 crisp Hinglish lines + 5 relevant hashtags",
+  "pinned_comment": "1 sharp Hinglish question asking viewers' opinion",
   "scenes": [
     {
       "id": "hook",
-      "kicker": "2-3 WORD TAG",
-      "headline": "Max 5 punchy words. Do NOT repeat the exact number from big_stat.",
-      "big_stat": "Exact closing change ONLY (e.g. -636 PTS, +1.8%, ₹78,400)",
-      "subtext": "Exact closing index level or key context (e.g. Nifty closed at 25,078.65)",
+      "tab_label": "HOOK",
+      "speaker": "rohan",
+      "rohan_mood": "shocked",
+      "priya_mood": "explaining",
+      "kicker": "SHORT 2-WORD TAG",
+      "headline": "Max 6 punchy words (do NOT repeat big_stat number)",
+      "big_stat": "Exact sourced number (e.g. -636 PTS, ₹78,400, +2.4%) OR short 2-word signal",
+      "subtext": "1 short line in Hinglish with the twist/contradiction",
+      "analogy_line": "Short 4-6 word Indian analogy label",
       "chart_trend": "up | down | volatile | none",
-      "chart_points": [
-        { "label": "Open/High/Close ONLY if exact values are in source", "value": 0 }
-      ],
-      "bg_query": "minimalist dark abstract wave texture blue and slate",
-      "narration": "Max 10 words. Say 'Sensex' (never 'BSE Sensex'). Open with the sharpest verified fact."
+      "narration": "Max 12 words in natural Hinglish. Rohan opens with the surprise/contradiction."
     },
     {
       "id": "process",
-      "kicker": "WHY IT MOVED",
+      "tab_label": "SAMJHO",
+      "speaker": "priya",
+      "rohan_mood": "thinking",
+      "priya_mood": "explaining",
+      "kicker": "SIMPLE EXAMPLE",
       "headline": "Max 5 words",
-      "bg_query": "abstract geometric glass light reflection dark background",
       "steps": [
-        { "code": "01", "label": "Exact opening/reversal fact", "detail": "Max 6 words sourced from report (e.g. Started strong, then reversed)" },
-        { "code": "02", "label": "Real catalyst", "detail": "Max 6 words naming the actual driver (rupee, yields, oil, policy, earnings)" },
-        { "code": "03", "label": "Closing level", "detail": "Max 6 words with exact sourced close" }
+        { "code": "01", "label": "Analogy / Trigger", "detail": "Max 5 words in Hinglish" },
+        { "code": "02", "label": "Real Driver", "detail": "Max 5 words sourced from report" },
+        { "code": "03", "label": "Result", "detail": "Max 5 words sourced from report" }
       ],
-      "narration": "20-26 words giving the REAL catalyst (e.g. rupee weakness, yields, policy) and accurate intraday direction. Do NOT repeat the hook stat verbatim."
+      "narration": "22-28 words in natural Hinglish. Priya explains the real catalyst using the everyday Indian analogy."
     },
     {
       "id": "impact",
-      "kicker": "SECTORS & INDICES",
+      "tab_label": "ASAR",
+      "speaker": "priya",
+      "rohan_mood": "thinking",
+      "priya_mood": "explaining",
+      "kicker": "KIS PAR ASAR",
       "headline": "Max 5 words",
-      "bg_query": "subtle dark brushed metal minimalist gradient background",
       "items": [
-        { "asset": "Specific index/sector (NOT repeating hook headline)", "direction": "up | down | neutral", "move": "Exact % or pts from source (e.g. -0.87%)", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" },
-        { "asset": "Specific index/sector", "direction": "up | down | neutral", "move": "Exact % or pts from source", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" },
-        { "asset": "Specific index/sector", "direction": "up | down | neutral", "move": "Exact % or pts from source", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" }
+        { "asset": "Specific sector/index/group", "direction": "up | down | neutral", "move": "Exact % or pts if in source else ''", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" },
+        { "asset": "Specific sector/index/group", "direction": "up | down | neutral", "move": "Exact % or pts if in source else ''", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" },
+        { "asset": "Specific sector/index/group", "direction": "up | down | neutral", "move": "Exact % or pts if in source else ''", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" }
       ],
-      "narration": "20-26 words highlighting sector moves (e.g. metals, financials, realty) or MidCap/SmallCap %—do NOT repeat the exact hook numbers twice."
+      "narration": "20-26 words in natural Hinglish covering who moved and why—do NOT repeat the exact hook stat again."
     },
     {
       "id": "takeaway",
-      "kicker": "YOUR TAKE",
+      "tab_label": "YAAD RAKHO",
+      "speaker": "rohan",
+      "rohan_mood": "happy",
+      "priya_mood": "happy",
+      "kicker": "AAJ KA POINT",
       "headline": "Max 5 words",
-      "bg_query": "calm ocean horizon twilight minimal dark gradient",
-      "action_point": "Name ONE specific sourced level/event OR ask ONE sharp viewer question (never 'Key support levels ahead')",
+      "action_point": "1 clear factual thing to watch OR sharp Hinglish question (NO buy/sell/rebalance advice)",
       "part_two_hook": "IG @metricmint.daily • YT @metricmintdaily",
-      "narration": "10-15 words ending with that specific question or sourced event + quick follow cue."
+      "narration": "12-16 words in natural Hinglish wrapping up + asking the viewer question + quick follow cue."
     }
   ]
 }
 
 STRICT RULES:
-- ZERO invented numbers, dates, times, or levels. If a figure is not in the source snippet, omit it or leave "move": "" and "chart_points": [].
-- ONLY populate "chart_points" if the source snippet contains at least 2 real numeric points (e.g. Open, High, Low, Close). Otherwise return "chart_points": [].
-- Never write "Broader Market" as a vague row—use exact names like MidCap 100, SmallCap, Nifty Realty, Nifty Metal, etc. with their sourced % if available.
-- Never write "opened weak" if the report says the index rallied/gained intraday before reversing.
-- Do NOT say "BSE Sensex" in narration—say "Sensex" so TTS and captions stay crisp.
-- Never repeat the exact big_stat number in headline AND again in impact narration.
-- Ban vague lines: "Key support levels ahead", "institutional activity", "selling pressure", "global cues", "mixed cues", "buckle up", "game-changer".
-- Match "overall_direction" accurately: red (#EF4444) for falls, green (#10B981) for gains.
+- ZERO invented numbers, percentages, prices, or dates. If not in the source snippet, leave "move": "" and "has_real_data": false.
+- NO financial advice: never say "buy", "sell", "kharido", "becho", "rebalance", or "invest in".
+- Use natural spoken Hinglish in Roman letters only (NO Devanagari).
+- Avoid vague filler ("selling pressure", "global cues", "track institutional flows", "game-changer", "buckle up").
+- Do NOT say "BSE Sensex" in narration—just say "Sensex".
+- Overall direction must match colour: #DC2626 (red) for falls, #059669 (green) for gains.
 
 Candidate stories:
 ${JSON.stringify(fresh)}`;
@@ -246,24 +258,13 @@ const isGain =
 
 if (isFall && !isGain) {
   data.overall_direction = 'down';
-  data.accent_color = '#EF4444';
+  data.accent_color = '#DC2626';
 } else if (isGain && !isFall) {
   data.overall_direction = 'up';
-  data.accent_color = '#10B981';
+  data.accent_color = '#059669';
 } else {
   data.overall_direction = 'neutral';
   data.accent_color = pick.defaultAccent;
-}
-
-// Keep chart_points only if 2+ real numeric values exist
-if (hookScene) {
-  const validPts = (hookScene.chart_points || []).filter(
-    (p) => p && typeof p.value === 'number' && !Number.isNaN(p.value) && p.label
-  );
-  hookScene.chart_points = validPts.length >= 2 ? validPts : [];
-  if (hookScene.chart_points.length < 2) {
-    hookScene.chart_trend = 'none';
-  }
 }
 
 fs.mkdirSync('build', { recursive: true });
@@ -272,7 +273,7 @@ fs.writeFileSync('build/script.json', JSON.stringify(data, null, 2));
 seen.push(data.source_url);
 fs.writeFileSync(seenPath, JSON.stringify(seen.slice(-500), null, 2));
 
-console.log('Script ready:', data.title);
+console.log('Hinglish Duo script ready:', data.title);
 console.log('Direction:', data.overall_direction, '| Accent:', data.accent_color);
-console.log('Hook:', hookScene?.narration, '| Chart points:', hookScene?.chart_points?.length || 0);
-console.log('Score:', data.story_score);
+console.log('Metaphor:', data.visual_metaphor);
+console.log('Hook (Rohan):', hookScene?.narration);

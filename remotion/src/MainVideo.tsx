@@ -15,24 +15,26 @@ const { fontFamily } = loadFont();
 const IG_HANDLE = '@metricmint.daily';
 const YT_HANDLE = '@metricmintdaily';
 
-const EMERALD = '#10B981';
-const CRIMSON = '#EF4444';
-const AMBER = '#F59E0B';
-const INK = '#070A0F';
+const INK = '#0F172A';
+const GREEN = '#059669';
+const RED = '#DC2626';
+const AMBER = '#D97706';
 
 export type CaptionChunk = { text: string; start: number; end: number };
-export type ChartPoint = { label: string; value: number };
+export type Mood = 'shocked' | 'thinking' | 'explaining' | 'happy';
 
 export type Scene = {
   id: 'hook' | 'process' | 'impact' | 'takeaway';
+  tab_label?: string;
+  speaker?: 'rohan' | 'priya';
+  rohan_mood?: Mood;
+  priya_mood?: Mood;
   kicker: string;
   headline: string;
   big_stat?: string;
   subtext?: string;
+  analogy_line?: string;
   chart_trend?: 'up' | 'down' | 'volatile' | 'none';
-  chart_points?: ChartPoint[];
-  bg_query?: string;
-  bg_image?: string | null;
   steps?: { code: string; label: string; detail: string }[];
   items?: {
     asset: string;
@@ -53,195 +55,235 @@ export type VideoProps = {
   series_tag?: string;
   overall_direction?: 'up' | 'down' | 'neutral';
   accent_color: string;
+  visual_metaphor?: string;
+  has_real_data?: boolean;
   durationInSeconds: number;
   captions: CaptionChunk[];
   scenes: Scene[];
 };
 
-/** Animates the leading numeric value inside a stat string (e.g. "-636 PTS" -> counts from 0 to -636) */
-function useCountUpText(raw: string | undefined, durationFrames: number) {
-  const frame = useCurrentFrame();
-  if (!raw) return '';
-  const match = raw.match(/([+-−₹$€]?)(\d[\d,]*(?:\.\d+)?)(.*)/);
-  if (!match) return raw;
-  const [, prefix, numStr, suffix] = match;
-  const target = parseFloat(numStr.replace(/,/g, ''));
-  if (Number.isNaN(target)) return raw;
-  const decimals = (numStr.split('.')[1] || '').length;
-  const p = interpolate(frame, [0, Math.max(12, durationFrames)], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-  const eased = 1 - Math.pow(1 - p, 3);
-  const current = (target * eased).toLocaleString('en-IN', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-  return `${prefix}${current}${suffix}`;
-}
-
-const FullBleedMedia: React.FC<{
-  bgImage?: string | null;
-  accent: string;
-  durationInFrames: number;
-}> = ({ bgImage, accent, durationInFrames }) => {
-  const frame = useCurrentFrame();
-  const slowZoom = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.02, 1.16], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-  const panX = interpolate(frame, [0, Math.max(1, durationInFrames)], [-20, 20], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-
-  return (
-    <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: INK }}>
-      {bgImage ? (
-        <img
-          src={staticFile(bgImage)}
-          alt=""
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            filter: 'saturate(1.15) contrast(1.08)',
-            transform: `scale(${slowZoom}) translateX(${panX}px)`,
-          }}
-        />
-      ) : (
-        <AbsoluteFill
-          style={{
-            background: `radial-gradient(circle at 25% 20%, ${accent}44 0%, #0D1321 55%, ${INK} 100%)`,
-          }}
-        />
-      )}
-      {/* Lighter scrim so background textures actually remain visible */}
-      <AbsoluteFill
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(7,10,15,0.42) 0%, rgba(7,10,15,0.34) 48%, rgba(7,10,15,0.72) 100%)',
-        }}
-      />
-    </AbsoluteFill>
-  );
+const SCENE_BG: Record<Scene['id'], string> = {
+  hook: '#FEF3C7',      // warm cream yellow
+  process: '#E0F2FE',   // crisp sky blue
+  impact: '#EDE9FE',    // soft lavender
+  takeaway: '#DCFCE7',  // fresh mint
 };
 
-/** Plots ONLY real sourced points with labels and values */
-const LabeledDataChart: React.FC<{ points: ChartPoint[]; color: string }> = ({ points, color }) => {
+/** 2D SVG Character with blinking, expressions, and speaking bounce */
+const CharacterSVG: React.FC<{
+  name: 'Rohan' | 'Priya';
+  isSpeaking: boolean;
+  mood: Mood;
+  shirtColor: string;
+  accent: string;
+}> = ({ name, isSpeaking, mood, shirtColor, accent }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const draw = interpolate(frame, [4, fps * 1.4], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-
-  const values = points.map((p) => p.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = Math.max(max - min, 1);
-
-  const w = 860;
-  const h = 230;
-  const padX = 76;
-  const padY = 44;
-
-  const coords = points.map((p, i) => {
-    const x = padX + (i / Math.max(1, points.length - 1)) * (w - padX * 2);
-    const y = padY + (1 - (p.value - min) / range) * (h - padY * 2);
-    return { x, y, ...p };
-  });
-
-  const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ');
-  const totalLen = 1400;
+  const bounce = isSpeaking ? Math.abs(Math.sin(frame * 0.32)) * -10 : Math.sin(frame * 0.06) * -3;
+  const blink = frame % 95 > 89;
+  const mouthOpen = isSpeaking ? 6 + Math.abs(Math.sin(frame * 0.45)) * 10 : mood === 'shocked' ? 12 : 4;
+  const isPriya = name === 'Priya';
 
   return (
     <div
       style={{
-        background: 'rgba(7,10,15,0.78)',
-        border: `2px solid ${color}66`,
-        borderRadius: 22,
-        padding: '22px 18px 18px',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        transform: `translateY(${bounce}px) scale(${isSpeaking ? 1.05 : 0.94})`,
+        opacity: isSpeaking ? 1 : 0.82,
       }}
     >
-      <svg width="100%" viewBox={`0 0 ${w} ${h + 46}`}>
+      {/* Active speaker pill */}
+      <div
+        style={{
+          marginBottom: 8,
+          padding: '6px 18px',
+          borderRadius: 999,
+          background: isSpeaking ? accent : '#FFFFFF',
+          color: isSpeaking ? '#FFFFFF' : '#475569',
+          border: `3px solid ${INK}`,
+          fontSize: 22,
+          fontWeight: 900,
+        }}
+      >
+        {name.toUpperCase()}
+      </div>
+
+      <svg width="240" height="270" viewBox="0 0 240 270">
+        {/* Soft floor shadow */}
+        <ellipse cx="120" cy="256" rx="74" ry="12" fill="rgba(15,23,42,0.14)" />
+
+        {/* Shoulders / torso */}
         <path
-          d={pathD}
-          fill="none"
-          stroke={color}
-          strokeWidth="8"
-          strokeLinecap="round"
+          d="M 48 252 Q 48 184 120 184 Q 192 184 192 252 Z"
+          fill={shirtColor}
+          stroke={INK}
+          strokeWidth="6"
           strokeLinejoin="round"
-          strokeDasharray={totalLen}
-          strokeDashoffset={totalLen * (1 - draw)}
         />
-        {coords.map((c, i) => {
-          const dotShow = interpolate(
-            frame,
-            [i * Math.round(fps * 0.28), i * Math.round(fps * 0.28) + 8],
-            [0, 1],
-            { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }
-          );
-          return (
-            <g key={i} opacity={dotShow}>
-              <circle cx={c.x} cy={c.y} r="10" fill={color} stroke="#FFFFFF" strokeWidth="3" />
-              <text
-                x={c.x}
-                y={Math.max(24, c.y - 20)}
-                textAnchor="middle"
-                fill="#FFFFFF"
-                fontSize="24"
-                fontWeight="900"
-              >
-                {c.value.toLocaleString('en-IN')}
-              </text>
-              <text
-                x={c.x}
-                y={h + 26}
-                textAnchor="middle"
-                fill="#CBD5E1"
-                fontSize="22"
-                fontWeight="700"
-              >
-                {c.label}
-              </text>
-            </g>
-          );
-        })}
+        {/* Collar */}
+        <path d="M 96 186 L 120 214 L 144 186" fill="#FFFFFF" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+
+        {/* Neck */}
+        <rect x="104" y="158" width="32" height="32" rx="10" fill="#E8B896" stroke={INK} strokeWidth="5" />
+
+        {/* Back hair for Priya */}
+        {isPriya && (
+          <path
+            d="M 60 112 Q 52 178 82 184 L 158 184 Q 188 178 180 112 Z"
+            fill="#1E293B"
+            stroke={INK}
+            strokeWidth="5"
+          />
+        )}
+
+        {/* Ears */}
+        <circle cx="62" cy="112" r="14" fill="#E8B896" stroke={INK} strokeWidth="5" />
+        <circle cx="178" cy="112" r="14" fill="#E8B896" stroke={INK} strokeWidth="5" />
+
+        {/* Head */}
+        <ellipse cx="120" cy="108" rx="58" ry="62" fill="#F1C7A8" stroke={INK} strokeWidth="6" />
+
+        {/* Front Hair */}
+        {isPriya ? (
+          <path
+            d="M 62 96 Q 68 42 124 44 Q 174 44 178 96 Q 150 66 116 74 Q 82 70 62 96 Z"
+            fill="#1E293B"
+            stroke={INK}
+            strokeWidth="5"
+          />
+        ) : (
+          <path
+            d="M 62 96 Q 62 42 120 42 Q 178 42 178 96 Q 154 70 120 74 Q 86 70 62 96 Z"
+            fill="#1E293B"
+            stroke={INK}
+            strokeWidth="5"
+          />
+        )}
+
+        {/* Brows */}
+        <path
+          d={mood === 'shocked' ? 'M 86 82 Q 98 72 108 82' : 'M 86 88 Q 98 83 108 88'}
+          fill="none"
+          stroke={INK}
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+        <path
+          d={mood === 'shocked' ? 'M 132 82 Q 142 72 154 82' : 'M 132 88 Q 142 83 154 88'}
+          fill="none"
+          stroke={INK}
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+
+        {/* Eyes */}
+        {blink ? (
+          <>
+            <line x1="88" y1="104" x2="106" y2="104" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+            <line x1="134" y1="104" x2="152" y2="104" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+          </>
+        ) : (
+          <>
+            <circle cx="97" cy="104" r={mood === 'shocked' ? 8 : 6.5} fill={INK} />
+            <circle cx="143" cy="104" r={mood === 'shocked' ? 8 : 6.5} fill={INK} />
+            <circle cx="99" cy="101" r="2.2" fill="#FFFFFF" />
+            <circle cx="145" cy="101" r="2.2" fill="#FFFFFF" />
+          </>
+        )}
+
+        {/* Glasses for Priya */}
+        {isPriya && (
+          <g fill="none" stroke={INK} strokeWidth="4">
+            <rect x="82" y="92" width="30" height="24" rx="7" />
+            <rect x="128" y="92" width="30" height="24" rx="7" />
+            <line x1="112" y1="104" x2="128" y2="104" />
+          </g>
+        )}
+
+        {/* Cheeks */}
+        <circle cx="84" cy="124" r="8" fill="#F43F5E" opacity="0.22" />
+        <circle cx="156" cy="124" r="8" fill="#F43F5E" opacity="0.22" />
+
+        {/* Mouth */}
+        {mood === 'happy' && !isSpeaking ? (
+          <path d="M 102 134 Q 120 152 138 134" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+        ) : mood === 'thinking' && !isSpeaking ? (
+          <line x1="108" y1="138" x2="134" y2="135" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+        ) : (
+          <ellipse cx="120" cy="138" rx={isSpeaking ? 13 : 11} ry={mouthOpen} fill="#7F1D1D" stroke={INK} strokeWidth="4" />
+        )}
+
+        {/* Small speech indicator bubble for active speaker */}
+        {isSpeaking && (
+          <g transform={`translate(${isPriya ? -6 : 196}, 30)`}>
+            <circle cx="24" cy="24" r="20" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="16" cy="24" r="3" fill={accent} />
+            <circle cx="24" cy="24" r="3" fill={accent} />
+            <circle cx="32" cy="24" r="3" fill={accent} />
+          </g>
+        )}
       </svg>
     </div>
   );
 };
 
-const HookScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
+/** Top whiteboard progress tabs (inspired by reference explainer board) */
+const BoardTabs: React.FC<{ scenes: Scene[]; activeIdx: number; accent: string }> = ({
+  scenes,
+  activeIdx,
+  accent,
+}) => (
+  <div style={{ display: 'flex', gap: 10, paddingBottom: 18, borderBottom: '3px solid #E2E8F0' }}>
+    {scenes.map((s, idx) => {
+      const active = idx === activeIdx;
+      const done = idx < activeIdx;
+      return (
+        <div
+          key={s.id}
+          style={{
+            flex: 1,
+            textAlign: 'center',
+            padding: '10px 8px',
+            borderRadius: 12,
+            background: active ? accent : done ? INK : '#F1F5F9',
+            color: active || done ? '#FFFFFF' : '#64748B',
+            fontSize: 20,
+            fontWeight: 900,
+            letterSpacing: 0.6,
+          }}
+        >
+          {s.tab_label || s.id.toUpperCase()}
+        </div>
+      );
+    })}
+  </div>
+);
+
+/** Whiteboard inner content per scene */
+const WhiteboardContent: React.FC<{
+  scene: Scene;
+  accent: string;
+  metaphor?: string;
+  durationInFrames: number;
+}> = ({ scene, accent, metaphor, durationInFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const punch = spring({ frame, fps, config: { damping: 14, stiffness: 210 } });
-  const statText = useCountUpText(scene.big_stat, Math.round(fps * 1.1));
-  const hasRealChart = (scene.chart_points || []).length >= 2;
+  const pop = spring({ frame, fps, config: { damping: 14, stiffness: 210 } });
 
-  return (
-    <AbsoluteFill
-      style={{
-        padding: '150px 58px 260px 58px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, marginTop: 20 }}>
+  if (scene.id === 'hook') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingTop: 28, textAlign: 'center', alignItems: 'center' }}>
         <div
           style={{
-            alignSelf: 'flex-start',
-            padding: '12px 26px',
-            background: accent,
-            color: '#FFFFFF',
-            fontSize: 28,
+            padding: '8px 20px',
+            borderRadius: 999,
+            background: `${accent}18`,
+            border: `2.5px solid ${accent}`,
+            color: accent,
+            fontSize: 24,
             fontWeight: 900,
-            letterSpacing: 1.8,
-            textTransform: 'uppercase',
-            borderRadius: 10,
-            opacity: punch,
+            letterSpacing: 1.2,
           }}
         >
           {scene.kicker}
@@ -250,416 +292,232 @@ const HookScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }
         {scene.big_stat && (
           <div
             style={{
-              fontSize: 138,
-              lineHeight: 0.94,
+              fontSize: 108,
+              lineHeight: 0.96,
               fontWeight: 900,
               color: accent,
-              letterSpacing: -4.5,
-              textShadow: '0 8px 34px rgba(0,0,0,0.75)',
-              transform: `scale(${interpolate(punch, [0, 1], [0.84, 1])})`,
-              transformOrigin: 'left center',
+              letterSpacing: -3.5,
+              transform: `scale(${interpolate(pop, [0, 1], [0.85, 1])})`,
             }}
           >
-            {statText}
+            {scene.big_stat}
           </div>
         )}
 
         <h1
           style={{
-            fontSize: 76,
-            lineHeight: 1.02,
+            fontSize: 56,
+            lineHeight: 1.06,
             fontWeight: 900,
+            color: INK,
             margin: 0,
-            letterSpacing: -2,
-            color: '#FFFFFF',
-            textShadow: '0 6px 26px rgba(0,0,0,0.8)',
+            letterSpacing: -1.6,
           }}
         >
           {scene.headline}
         </h1>
-      </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginBottom: 420 }}>
-        {hasRealChart && (
-          <LabeledDataChart points={scene.chart_points!} color={accent} />
-        )}
         {scene.subtext && (
           <div
             style={{
-              fontSize: 42,
-              lineHeight: 1.24,
-              fontWeight: 700,
-              color: '#F8FAFC',
-              borderLeft: `8px solid ${accent}`,
-              paddingLeft: 24,
-              textShadow: '0 4px 16px rgba(0,0,0,0.75)',
+              padding: '16px 26px',
+              borderRadius: 16,
+              background: '#F8FAFC',
+              border: `3px dashed ${INK}`,
+              fontSize: 32,
+              fontWeight: 800,
+              color: '#1E293B',
             }}
           >
             {scene.subtext}
           </div>
         )}
+
+        {(scene.analogy_line || metaphor) && (
+          <div style={{ fontSize: 26, fontWeight: 800, color: '#475569' }}>
+            Example: <span style={{ color: accent }}>{scene.analogy_line || metaphor}</span>
+          </div>
+        )}
       </div>
-    </AbsoluteFill>
-  );
-};
+    );
+  }
 
-const ProcessSplitScene: React.FC<{ scene: Scene; accent: string; durationInFrames: number }> = ({
-  scene,
-  accent,
-  durationInFrames,
-}) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const steps = scene.steps || [];
-  const count = Math.max(1, steps.length);
-  const perStep = Math.max(1, durationInFrames / count);
-  const activeIdx = Math.min(count - 1, Math.floor(frame / perStep));
+  if (scene.id === 'process') {
+    const steps = scene.steps || [];
+    const perStep = Math.max(1, durationInFrames / Math.max(1, steps.length));
+    const activeStep = Math.min(Math.max(0, steps.length - 1), Math.floor(frame / perStep));
 
-  return (
-    <AbsoluteFill
-      style={{
-        padding: '150px 56px 240px 56px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'flex-start',
-        gap: 28,
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 30, fontWeight: 900, letterSpacing: 2, color: accent }}>
-          {scene.kicker}
-        </span>
-        <div style={{ display: 'flex', gap: 12 }}>
-          {steps.map((st, idx) => (
-            <div
-              key={st.code}
-              style={{
-                width: idx === activeIdx ? 60 : 22,
-                height: 12,
-                borderRadius: 99,
-                background: idx <= activeIdx ? accent : 'rgba(255,255,255,0.28)',
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
-      <h2
-        style={{
-          fontSize: 68,
-          lineHeight: 1.03,
-          fontWeight: 900,
-          margin: 0,
-          letterSpacing: -1.8,
-          color: '#FFFFFF',
-        }}
-      >
-        {scene.headline}
-      </h2>
-
-      {/* Expanded cards fill vertical middle/lower space cleanly */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, marginTop: 10 }}>
-        {steps.map((st, idx) => {
-          const isActive = idx === activeIdx;
-          const localPop = spring({
-            frame: isActive ? frame - activeIdx * perStep : 12,
-            fps,
-            config: { damping: 14, stiffness: 200 },
-          });
-          return (
-            <div
-              key={st.code}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 28,
-                padding: '38px 36px',
-                borderRadius: 22,
-                background: isActive ? 'rgba(18,24,36,0.95)' : 'rgba(7,10,15,0.68)',
-                borderLeft: `12px solid ${isActive ? accent : 'rgba(255,255,255,0.22)'}`,
-                border: isActive ? `2px solid ${accent}` : '2px solid transparent',
-                opacity: isActive ? 1 : 0.6,
-                transform: `scale(${isActive ? interpolate(localPop, [0, 1], [0.97, 1.03]) : 0.97})`,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 82,
-                  fontWeight: 900,
-                  color: isActive ? accent : 'rgba(255,255,255,0.4)',
-                  minWidth: 118,
-                  lineHeight: 1,
-                }}
-              >
-                {st.code}
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 50, fontWeight: 900, color: '#FFFFFF', lineHeight: 1.08 }}>
-                  {st.label}
-                </div>
-                <div style={{ fontSize: 38, fontWeight: 600, color: '#E2E8F0', marginTop: 10, lineHeight: 1.22 }}>
-                  {st.detail}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </AbsoluteFill>
-  );
-};
-
-const ImpactEditorialScene: React.FC<{ scene: Scene; accent: string; durationInFrames: number }> = ({
-  scene,
-  accent,
-  durationInFrames,
-}) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const items = scene.items || [];
-  const count = Math.max(1, items.length);
-  const activeIdx = Math.min(count - 1, Math.floor((frame / Math.max(1, durationInFrames)) * count));
-
-  return (
-    <AbsoluteFill
-      style={{
-        padding: '150px 54px 240px 54px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'flex-start',
-        gap: 28,
-      }}
-    >
-      <div>
-        <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: 2, color: accent, marginBottom: 10 }}>
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 22 }}>
+        <div style={{ fontSize: 24, fontWeight: 900, color: accent, letterSpacing: 1.4 }}>
           {scene.kicker}
         </div>
-        <h2
-          style={{
-            fontSize: 68,
-            lineHeight: 1.03,
-            fontWeight: 900,
-            margin: 0,
-            letterSpacing: -1.8,
-            color: '#FFFFFF',
-          }}
-        >
+        <h2 style={{ fontSize: 48, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
           {scene.headline}
         </h2>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginTop: 12 }}>
-        {items.map((item, i) => {
-          const isActive = i === activeIdx;
-          const enter = spring({
-            frame: frame - i * Math.round(fps * 0.35),
-            fps,
-            config: { damping: 14, stiffness: 200 },
-          });
-          const upperTag = (item.tag || '').toUpperCase();
-          const isWatch = upperTag.includes('WATCH') || upperTag.includes('FLAT');
-          const color = isWatch
-            ? AMBER
-            : item.direction === 'up'
-              ? EMERALD
-              : item.direction === 'down'
-                ? CRIMSON
-                : AMBER;
-
-          return (
-            <div
-              key={i}
-              style={{
-                borderLeft: `12px solid ${color}`,
-                borderRadius: 22,
-                padding: '40px 34px',
-                background: isActive ? 'rgba(20,26,38,0.96)' : 'rgba(7,10,15,0.72)',
-                border: isActive ? `2.5px solid ${color}` : '2px solid transparent',
-                opacity: isActive ? 1 : 0.68,
-                transform: `scale(${isActive ? 1.03 : 0.98}) translateX(${interpolate(enter, [0, 1], [-36, 0])}px)`,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 18 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 6 }}>
+          {steps.map((st, idx) => {
+            const lit = idx === activeStep;
+            return (
+              <div
+                key={st.code}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 20,
+                  padding: '22px 24px',
+                  borderRadius: 18,
+                  background: lit ? '#FFFBEB' : '#F8FAFC',
+                  border: `3.5px solid ${lit ? accent : '#CBD5E1'}`,
+                  transform: `scale(${lit ? 1.02 : 0.98})`,
+                }}
+              >
+                <div
+                  style={{
+                    minWidth: 68,
+                    height: 68,
+                    borderRadius: 14,
+                    background: lit ? accent : INK,
+                    color: '#FFFFFF',
+                    fontSize: 30,
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {st.code}
+                </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 54, fontWeight: 900, color: '#FFFFFF', lineHeight: 1.06 }}>
+                  <div style={{ fontSize: 36, fontWeight: 900, color: INK, lineHeight: 1.08 }}>
+                    {st.label}
+                  </div>
+                  <div style={{ fontSize: 28, fontWeight: 600, color: '#334155', marginTop: 4 }}>
+                    {st.detail}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (scene.id === 'impact') {
+    const items = scene.items || [];
+    const activeIdx = Math.min(
+      Math.max(0, items.length - 1),
+      Math.floor((frame / Math.max(1, durationInFrames)) * Math.max(1, items.length))
+    );
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 22 }}>
+        <div style={{ fontSize: 24, fontWeight: 900, color: accent, letterSpacing: 1.4 }}>
+          {scene.kicker}
+        </div>
+        <h2 style={{ fontSize: 48, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
+          {scene.headline}
+        </h2>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 6 }}>
+          {items.map((item, i) => {
+            const lit = i === activeIdx;
+            const upper = (item.tag || '').toUpperCase();
+            const isWatch = upper.includes('WATCH') || upper.includes('FLAT');
+            const color = isWatch ? AMBER : item.direction === 'up' ? GREEN : RED;
+
+            return (
+              <div
+                key={i}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '22px 24px',
+                  borderRadius: 18,
+                  background: lit ? '#FFFFFF' : '#F8FAFC',
+                  borderLeft: `10px solid ${color}`,
+                  border: `3px solid ${lit ? color : '#E2E8F0'}`,
+                  transform: `scale(${lit ? 1.02 : 0.98})`,
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 38, fontWeight: 900, color: INK, lineHeight: 1.08 }}>
                     {item.asset}
                   </div>
-                  <div style={{ fontSize: 38, fontWeight: 600, color: '#E2E8F0', marginTop: 10 }}>
+                  <div style={{ fontSize: 28, fontWeight: 600, color: '#475569', marginTop: 4 }}>
                     {item.note}
                   </div>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                   {item.move && (
-                    <div style={{ fontSize: 50, fontWeight: 900, color }}>{item.move}</div>
+                    <div style={{ fontSize: 34, fontWeight: 900, color }}>{item.move}</div>
                   )}
                   <div
                     style={{
-                      padding: '12px 24px',
+                      padding: '8px 16px',
                       borderRadius: 10,
                       background: color,
-                      color: INK,
-                      fontSize: 28,
+                      color: '#FFFFFF',
+                      fontSize: 22,
                       fontWeight: 900,
-                      whiteSpace: 'nowrap',
                     }}
                   >
                     {isWatch ? '● ' : item.direction === 'up' ? '▲ ' : '▼ '}
-                    {upperTag}
+                    {upper}
                   </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
-    </AbsoluteFill>
-  );
-};
+    );
+  }
 
-const TakeawayFrameScene: React.FC<{ scene: Scene; accent: string }> = ({ scene, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const enter = spring({ frame, fps, config: { damping: 14, stiffness: 190 } });
-  const pulse = 1 + Math.sin(frame * 0.16) * 0.03;
-
+  // Takeaway
   return (
-    <AbsoluteFill
-      style={{
-        padding: '180px 58px 560px 58px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        textAlign: 'center',
-        gap: 36,
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 26, paddingTop: 34, alignItems: 'center', textAlign: 'center' }}>
       <div
         style={{
-          padding: '14px 30px',
-          borderRadius: 12,
+          padding: '8px 22px',
+          borderRadius: 999,
           background: accent,
           color: '#FFFFFF',
-          fontSize: 28,
+          fontSize: 24,
           fontWeight: 900,
-          letterSpacing: 2,
-          opacity: enter,
+          letterSpacing: 1.2,
         }}
       >
         {scene.kicker}
       </div>
-
-      <h2
-        style={{
-          fontSize: 74,
-          lineHeight: 1.04,
-          fontWeight: 900,
-          margin: 0,
-          letterSpacing: -1.8,
-          color: '#FFFFFF',
-          transform: `scale(${interpolate(enter, [0, 1], [0.92, 1])})`,
-        }}
-      >
+      <h2 style={{ fontSize: 54, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
         {scene.headline}
       </h2>
-
       {scene.action_point && (
         <div
           style={{
-            fontSize: 46,
+            padding: '24px 28px',
+            borderRadius: 18,
+            background: '#F0FDF4',
+            border: `3.5px solid ${accent}`,
+            fontSize: 36,
+            fontWeight: 800,
+            color: INK,
             lineHeight: 1.28,
-            fontWeight: 700,
-            color: '#F1F5F9',
-            maxWidth: 920,
-            opacity: enter,
           }}
         >
           {scene.action_point}
         </div>
       )}
-
-      <div
-        style={{
-          display: 'flex',
-          gap: 22,
-          marginTop: 16,
-          opacity: enter,
-          transform: `scale(${pulse})`,
-        }}
-      >
-        <div
-          style={{
-            padding: '18px 32px',
-            borderRadius: 12,
-            background: accent,
-            color: '#FFFFFF',
-            fontSize: 30,
-            fontWeight: 900,
-          }}
-        >
+      <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
+        <div style={{ padding: '12px 22px', borderRadius: 12, background: INK, color: '#FFFFFF', fontSize: 24, fontWeight: 900 }}>
           IG {IG_HANDLE}
         </div>
-        <div
-          style={{
-            padding: '18px 32px',
-            borderRadius: 12,
-            background: 'rgba(7,10,15,0.9)',
-            border: '2.5px solid rgba(255,255,255,0.45)',
-            color: '#FFFFFF',
-            fontSize: 30,
-            fontWeight: 900,
-          }}
-        >
+        <div style={{ padding: '12px 22px', borderRadius: 12, background: accent, color: '#FFFFFF', fontSize: 24, fontWeight: 900 }}>
           YT {YT_HANDLE}
         </div>
-      </div>
-    </AbsoluteFill>
-  );
-};
-
-/** Large captions in the safe lower-middle zone (above IG/Shorts buttons & descriptions) */
-const KineticCaption: React.FC<{ text: string; accent: string }> = ({ text, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const pop = spring({ frame, fps, config: { damping: 14, stiffness: 260 } });
-  const words = text.trim().split(/\s+/);
-
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        bottom: 430,
-        left: 52,
-        right: 52,
-        textAlign: 'center',
-        transform: `translateY(${interpolate(pop, [0, 1], [12, 0])}px)`,
-      }}
-    >
-      <div
-        style={{
-          display: 'inline-block',
-          padding: '14px 26px',
-          background: 'rgba(7,10,15,0.88)',
-          border: `2px solid ${accent}88`,
-          borderRadius: 16,
-          fontSize: 54,
-          lineHeight: 1.16,
-          fontWeight: 900,
-          letterSpacing: -0.6,
-          color: '#FFFFFF',
-        }}
-      >
-        {words.map((w, idx) => (
-          <span
-            key={idx}
-            style={{
-              color: idx === words.length - 1 ? accent : '#FFFFFF',
-              marginRight: idx < words.length - 1 ? 12 : 0,
-            }}
-          >
-            {w}
-          </span>
-        ))}
       </div>
     </div>
   );
@@ -671,62 +529,164 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const t = frame / fps;
   const accent = props.accent_color || AMBER;
   const progress = (frame / Math.max(1, durationInFrames - 1)) * 100;
-  const activeCaption = props.captions.find((c) => t >= c.start && t <= c.end + 0.12);
+
+  const activeSceneIdx = Math.max(
+    0,
+    props.scenes.findIndex((s) => t >= s.start && t < s.end)
+  );
+  const currentIdx =
+    t >= (props.scenes[props.scenes.length - 1]?.start ?? 999)
+      ? props.scenes.length - 1
+      : activeSceneIdx;
+  const scene = props.scenes[currentIdx] || props.scenes[0];
+  const bg = SCENE_BG[scene?.id] || '#FEF3C7';
+  const activeCaption = props.captions.find((c) => t >= c.start && t <= c.end + 0.16);
+  const sceneStartFrame = Math.round((scene?.start || 0) * fps);
+  const sceneDurFrames = Math.max(20, Math.round(((scene?.end || 10) - (scene?.start || 0)) * fps));
 
   return (
-    <AbsoluteFill style={{ fontFamily, backgroundColor: INK, overflow: 'hidden' }}>
-      {props.scenes.map((scene, idx) => {
-        const isLast = idx === props.scenes.length - 1;
-        const from = Math.round(scene.start * fps);
-        const dur = isLast
-          ? Math.max(30, durationInFrames - from)
-          : Math.max(20, Math.round((scene.end - scene.start) * fps));
-
-        return (
-          <Sequence key={`${scene.id}-${idx}`} from={from} durationInFrames={dur}>
-            <FullBleedMedia bgImage={scene.bg_image} accent={accent} durationInFrames={dur} />
-            {scene.id === 'hook' && <HookScene scene={scene} accent={accent} />}
-            {scene.id === 'process' && (
-              <ProcessSplitScene scene={scene} accent={accent} durationInFrames={dur} />
-            )}
-            {scene.id === 'impact' && (
-              <ImpactEditorialScene scene={scene} accent={accent} durationInFrames={dur} />
-            )}
-            {scene.id === 'takeaway' && <TakeawayFrameScene scene={scene} accent={accent} />}
-          </Sequence>
-        );
-      })}
-
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 8, background: 'rgba(255,255,255,0.2)' }}>
-        <div style={{ height: '100%', width: `${progress}%`, background: accent }} />
-      </div>
-
+    <AbsoluteFill style={{ fontFamily, backgroundColor: bg, overflow: 'hidden' }}>
+      {/* Soft notebook dot grid */}
       <div
         style={{
           position: 'absolute',
-          top: 52,
-          left: 56,
-          right: 56,
+          inset: 0,
+          backgroundImage: 'radial-gradient(rgba(15,23,42,0.08) 2px, transparent 2px)',
+          backgroundSize: '36px 36px',
+        }}
+      />
+
+      {/* Top progress bar */}
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 10, background: 'rgba(15,23,42,0.1)' }}>
+        <div style={{ height: '100%', width: `${progress}%`, background: accent }} />
+      </div>
+
+      {/* Header bar */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 42,
+          left: 48,
+          right: 48,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
         }}
       >
-        <span style={{ fontSize: 26, fontWeight: 900, letterSpacing: 1.6, color: '#FFFFFF' }}>
-          {(props.series_tag || props.category.toUpperCase()).replace(/\s*•\s*PART\s*\d+/i, '')}
-        </span>
-        <span style={{ fontSize: 26, fontWeight: 900, color: accent }}>{IG_HANDLE}</span>
+        <div
+          style={{
+            padding: '8px 18px',
+            borderRadius: 10,
+            background: INK,
+            color: '#FFFFFF',
+            fontSize: 22,
+            fontWeight: 900,
+            letterSpacing: 1,
+          }}
+        >
+          {props.series_tag || props.category.toUpperCase()}
+        </div>
+        <span style={{ fontSize: 24, fontWeight: 900, color: INK }}>{IG_HANDLE}</span>
       </div>
 
-      {activeCaption && (
-        <Sequence
-          key={activeCaption.start}
-          from={Math.max(0, Math.round(activeCaption.start * fps))}
-          durationInFrames={Math.max(6, Math.round((activeCaption.end - activeCaption.start + 0.12) * fps))}
-        >
-          <KineticCaption text={activeCaption.text} accent={accent} />
+      {/* MAIN WHITEBOARD */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 118,
+          left: 44,
+          right: 44,
+          height: 830,
+          borderRadius: 34,
+          background: '#FFFFFF',
+          border: `5px solid ${INK}`,
+          boxShadow: '10px 12px 0px #0F172A',
+          padding: '28px 34px',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        <BoardTabs scenes={props.scenes} activeIdx={currentIdx} accent={accent} />
+        <Sequence from={sceneStartFrame} durationInFrames={sceneDurFrames} layout="none">
+          <WhiteboardContent
+            scene={scene}
+            accent={accent}
+            metaphor={props.visual_metaphor}
+            durationInFrames={sceneDurFrames}
+          />
         </Sequence>
+      </div>
+
+      {/* PUNCHY HINGLISH CAPTION BAR (safe zone above buttons/descriptions) */}
+      {activeCaption && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 992,
+            left: 52,
+            right: 52,
+            textAlign: 'center',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-block',
+              padding: '14px 28px',
+              borderRadius: 16,
+              background: INK,
+              color: '#FFFFFF',
+              fontSize: 44,
+              fontWeight: 900,
+              lineHeight: 1.15,
+              boxShadow: `0 6px 0 ${accent}`,
+            }}
+          >
+            {activeCaption.text}
+          </span>
+        </div>
       )}
+
+      {/* 2D CHARACTER DUO STAGE */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 340,
+          left: 60,
+          right: 60,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+        }}
+      >
+        <CharacterSVG
+          name="Rohan"
+          isSpeaking={scene?.speaker !== 'priya'}
+          mood={scene?.rohan_mood || 'thinking'}
+          shirtColor="#2563EB"
+          accent={accent}
+        />
+        <CharacterSVG
+          name="Priya"
+          isSpeaking={scene?.speaker === 'priya'}
+          mood={scene?.priya_mood || 'explaining'}
+          shirtColor="#0D9488"
+          accent={accent}
+        />
+      </div>
+
+      {/* Bottom accent bar */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: 310,
+          background: 'rgba(15,23,42,0.06)',
+          borderTop: `4px solid ${INK}`,
+        }}
+      />
 
       <Sequence from={0}>
         <Audio src={staticFile('voice.mp3')} />
