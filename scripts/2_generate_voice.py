@@ -26,14 +26,6 @@ FALLBACK_RATE = os.environ.get("TTS_RATE", "+10%")
 SPOKEN_FIXES = {
     r"@metricmint\.daily": "Metric Mint dot daily",
     r"@metricmintdaily": "Metric Mint daily",
-    r"\bturant\b": "toorant",
-    r"\bgaadi\b": "gaadee",
-    r"\bkhabrein\b": "khabren",
-    r"\bdekhkar\b": "dekh kar",
-    r"\bkyunki\b": "kyun ki",
-}SPOKEN_FIXES = {
-    r"@metricmint\.daily": "Metric Mint dot daily",
-    r"@metricmintdaily": "Metric Mint daily",
     r"\bkyu\b": "क्यूं",
     r"\bgir\b": "गिर",
     r"\brahe hain\b": "रहे हैं",
