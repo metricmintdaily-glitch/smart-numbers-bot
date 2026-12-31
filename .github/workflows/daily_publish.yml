@@ -60,19 +60,75 @@ jobs:
           gh release delete latest-reel -y || true
           gh release create latest-reel build/output.mp4 build/thumbnail.jpg --title "Latest Reel" --notes "Automated temporary media for Meta publishing"
 
-      - name: 5. Publish to YouTube, Instagram & Facebook
+      - name: 5a. Publish to YouTube Shorts
+        continue-on-error: true
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node scripts/3_publish_youtube.mjs
+
+      - name: 5b. Publish to Instagram Reels & Facebook Page
+        continue-on-error: true
+        env:
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           PUBLIC_VIDEO_URL: "https://github.com/${{ github.repository }}/releases/download/latest-reel/output.mp4"
           PUBLIC_THUMB_URL: "https://github.com/${{ github.repository }}/releases/download/latest-reel/thumbnail.jpg"
+        run: node scripts/4_publish_meta.mjs
+
+      - name: 5c. Save backup package (video + thumbnail + captions + logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-video-backup-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/output.mp4
+            build/thumbnail.jpg
+            build/script.json
+            build/pipeline_status.json
+            build/publish_status.json
+
+      - name: 5d. Check if any platform failed
+        id: check_failure
+        if: always()
         run: |
-          node scripts/3_publish_youtube.mjs
-          node scripts/4_publish_meta.mjs
+          if [ -f build/publish_status.json ] && grep -q '"status": "failed"' build/publish_status.json; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            echo "### ⚠️ Metric Mint Daily — Upload Failure Report" > build/alert_body.txt
+            echo "Run link: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> build/alert_body.txt
+            echo "" >> build/alert_body.txt
+            echo "Publish Status:" >> build/alert_body.txt
+            cat build/publish_status.json >> build/alert_body.txt
+            echo "" >> build/alert_body.txt
+            if [ -f build/pipeline_status.json ]; then
+              echo "Pipeline Status:" >> build/alert_body.txt
+              cat build/pipeline_status.json >> build/alert_body.txt
+            fi
+          elif [ ! -f build/publish_status.json ]; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            echo "Metric Mint Daily workflow failed before publishing." > build/alert_body.txt
+            echo "Run link: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> build/alert_body.txt
+          else
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 5e. Send email alert on failure
+        if: always() && steps.check_failure.outputs.failed == 'true'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          secure: true
+          username: ${{ secrets.SMTP_USER }}
+          password: ${{ secrets.SMTP_PASS }}
+          subject: "⚠️ Metric Mint Daily: Video Upload Failed (Run #${{ github.run_number }})"
+          to: ${{ secrets.ALERT_EMAIL_TO }}
+          from: "Metric Mint Bot <${{ secrets.SMTP_USER }}>"
+          body: file://build/alert_body.txt
 
       - name: 6. Save seen_topics log
         run: |

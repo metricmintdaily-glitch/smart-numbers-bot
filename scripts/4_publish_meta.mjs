@@ -6,8 +6,45 @@ const FB_PAGE_ID = process.env.FB_PAGE_ID || '1457140520825368';
 const PUBLIC_VIDEO_URL = process.env.PUBLIC_VIDEO_URL;
 const PUBLIC_THUMB_URL = process.env.PUBLIC_THUMB_URL;
 
+const STATUS_FILE = 'build/publish_status.json';
+
+function updateStatus(platform, entry) {
+  let current = {};
+  if (fs.existsSync(STATUS_FILE)) {
+    try {
+      current = JSON.parse(fs.readFileSync(STATUS_FILE, 'utf8'));
+    } catch {
+      current = {};
+    }
+  }
+  current[platform] = { ...entry, updated_at: new Date().toISOString() };
+  fs.mkdirSync('build', { recursive: true });
+  fs.writeFileSync(STATUS_FILE, JSON.stringify(current, null, 2));
+}
+
+async function withRetry(fn, label, retries = 2, delayMs = 15000) {
+  let lastErr;
+  for (let attempt = 1; attempt <= retries + 1; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      console.warn(`⚠️ ${label} attempt ${attempt}/${retries + 1} failed:`, err.message);
+      if (attempt <= retries) {
+        const wait = delayMs * attempt; // 15s after 1st fail, 30s after 2nd fail
+        console.log(`Waiting ${wait / 1000}s before retry...`);
+        await new Promise((r) => setTimeout(r, wait));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 if (!META_PAGE_TOKEN || !IG_USER_ID || !FB_PAGE_ID || !PUBLIC_VIDEO_URL) {
-  throw new Error('Missing META_PAGE_TOKEN, IG_USER_ID, FB_PAGE_ID, or PUBLIC_VIDEO_URL');
+  const msg = 'Missing META_PAGE_TOKEN, IG_USER_ID, FB_PAGE_ID, or PUBLIC_VIDEO_URL';
+  updateStatus('instagram', { status: 'failed', error: msg });
+  updateStatus('facebook', { status: 'failed', error: msg });
+  throw new Error(msg);
 }
 
 const script = JSON.parse(fs.readFileSync('build/script.json', 'utf8'));
@@ -21,7 +58,6 @@ const fbDescription = `${cleanTitle}\n\n${baseCaption}${pinnedQuestion}${sourceL
 
 const BASE = 'https://graph.facebook.com/v27.0';
 
-// --- 1) Publish to Instagram Reels (with cover_url thumbnail) ---
 async function createIgReelContainer() {
   const params = new URLSearchParams({
     media_type: 'REELS',
@@ -59,23 +95,27 @@ async function waitForIgReady(creationId) {
 
 async function publishIgReel() {
   console.log('--- Publishing to Instagram Reels (@metricmint.daily) ---');
-  const creationId = await createIgReelContainer();
-  await waitForIgReady(creationId);
-  const params = new URLSearchParams({
-    creation_id: creationId,
-    access_token: META_PAGE_TOKEN,
-  });
-  const res = await fetch(`${BASE}/${IG_USER_ID}/media_publish`, { method: 'POST', body: params });
-  const json = await res.json();
-  if (!res.ok || !json.id) {
-    throw new Error(`IG publish failed: ${JSON.stringify(json)}`);
-  }
-  console.log('✅ Published to Instagram Reels! Media ID:', json.id);
+  const id = await withRetry(async () => {
+    const creationId = await createIgReelContainer();
+    await waitForIgReady(creationId);
+    const params = new URLSearchParams({
+      creation_id: creationId,
+      access_token: META_PAGE_TOKEN,
+    });
+    const res = await fetch(`${BASE}/${IG_USER_ID}/media_publish`, { method: 'POST', body: params });
+    const json = await res.json();
+    if (!res.ok || !json.id) {
+      throw new Error(`IG publish failed: ${JSON.stringify(json)}`);
+    }
+    return json.id;
+  }, 'Instagram Reels', 2, 15000);
+
+  console.log('✅ Published to Instagram Reels! Media ID:', id);
+  updateStatus('instagram', { status: 'success', id });
 }
 
-// --- 2) Publish to Facebook Page + upload preferred thumbnail ---
 async function uploadFacebookThumbnail(videoId) {
-  if (!fs.existsSync('build/thumbnail.jpg')) return;
+  if (!fs.existsSync('build/thumbnail.jpg')) return 'skipped';
   try {
     const form = new FormData();
     form.append('access_token', META_PAGE_TOKEN);
@@ -87,39 +127,50 @@ async function uploadFacebookThumbnail(videoId) {
     const json = await res.json();
     if (!res.ok || !json.success) {
       console.warn('⚠️ Facebook thumbnail upload warning:', JSON.stringify(json));
-    } else {
-      console.log('✅ Facebook Page thumbnail uploaded for:', videoId);
+      return `failed: ${JSON.stringify(json)}`;
     }
+    console.log('✅ Facebook Page thumbnail uploaded for:', videoId);
+    return 'uploaded';
   } catch (err) {
     console.warn('⚠️ Facebook thumbnail upload skipped:', err.message);
+    return `failed: ${err.message}`;
   }
 }
 
 async function publishFacebookPageVideo() {
   console.log('--- Publishing to Facebook Page (Metric Mint Daily) ---');
-  const params = new URLSearchParams({
-    file_url: PUBLIC_VIDEO_URL,
-    title: cleanTitle,
-    description: fbDescription,
-    access_token: META_PAGE_TOKEN,
-  });
-  const res = await fetch(`${BASE}/${FB_PAGE_ID}/videos`, { method: 'POST', body: params });
-  const json = await res.json();
-  if (!res.ok || !json.id) {
-    throw new Error(`Facebook Page publish failed: ${JSON.stringify(json)}`);
-  }
-  console.log('✅ Published to Facebook Page! Video ID:', json.id);
-  await uploadFacebookThumbnail(json.id);
+  const videoId = await withRetry(async () => {
+    const params = new URLSearchParams({
+      file_url: PUBLIC_VIDEO_URL,
+      title: cleanTitle,
+      description: fbDescription,
+      access_token: META_PAGE_TOKEN,
+    });
+    const res = await fetch(`${BASE}/${FB_PAGE_ID}/videos`, { method: 'POST', body: params });
+    const json = await res.json();
+    if (!res.ok || !json.id) {
+      throw new Error(`Facebook Page publish failed: ${JSON.stringify(json)}`);
+    }
+    return json.id;
+  }, 'Facebook Page', 2, 15000);
+
+  console.log('✅ Published to Facebook Page! Video ID:', videoId);
+  const thumbnailStatus = await uploadFacebookThumbnail(videoId);
+  updateStatus('facebook', { status: 'success', id: videoId, thumbnail: thumbnailStatus });
 }
 
 const results = await Promise.allSettled([publishIgReel(), publishFacebookPageVideo()]);
 
 let failed = false;
-for (const r of results) {
-  if (r.status === 'rejected') {
-    console.error('❌ Publish error:', r.reason?.message || r.reason);
-    failed = true;
-  }
+if (results[0].status === 'rejected') {
+  console.error('❌ Instagram error after 3 attempts:', results[0].reason?.message || results[0].reason);
+  updateStatus('instagram', { status: 'failed', error: results[0].reason?.message || String(results[0].reason) });
+  failed = true;
+}
+if (results[1].status === 'rejected') {
+  console.error('❌ Facebook error after 3 attempts:', results[1].reason?.message || results[1].reason);
+  updateStatus('facebook', { status: 'failed', error: results[1].reason?.message || String(results[1].reason) });
+  failed = true;
 }
 
 if (failed) {
