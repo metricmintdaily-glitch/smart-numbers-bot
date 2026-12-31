@@ -31,6 +31,36 @@ SPOKEN_FIXES = {
     r"\bkhabrein\b": "khabren",
     r"\bdekhkar\b": "dekh kar",
     r"\bkyunki\b": "kyun ki",
+}SPOKEN_FIXES = {
+    r"@metricmint\.daily": "Metric Mint dot daily",
+    r"@metricmintdaily": "Metric Mint daily",
+    r"\bkyu\b": "क्यूं",
+    r"\bgir\b": "गिर",
+    r"\brahe hain\b": "रहे हैं",
+    r"\bmein\b": "में",
+    r"\bgaadi\b": "गाड़ी",
+    r"\bgaade\b": "गाड़ी",
+    r"\bka\b": "का",
+    r"\bki\b": "की",
+    r"\bke\b": "के",
+    r"\bpar\b": "पर",
+    r"\bse\b": "से",
+    r"\baur\b": "और",
+    r"\bkhabren\b": "खबरें",
+    r"\bkhabrein\b": "खबरें",
+    r"\basar\b": "असर",
+    r"\bdaalte hain\b": "डालते हैं",
+    r"\bdarr\b": "डर",
+    r"\bseedha\b": "सीधा",
+    r"\bturant\b": "तुरंत",
+    r"\bhil jata\b": "हिल जाता",
+    r"\bhila deta\b": "हिला देता",
+    r"\bbadhti\b": "बढ़ती",
+    r"\bbadh raha\b": "बढ़ रहा",
+    r"\bbadh rahi\b": "बढ़ रही",
+    r"\bdekhkar\b": "देखकर",
+    r"\bkyunki\b": "क्योंकि",
+    r"\bkaro\b": "करो",
 }
 
 
@@ -85,10 +115,11 @@ def synth_elevenlabs(text: str, mp3_path: str, voice_id: str):
     payload = json.dumps({
         "text": text,
         "model_id": ELEVEN_MODEL_ID,
+        "language_code": "hi",
         "voice_settings": {
-            "stability": 0.45,
+            "stability": 0.48,
             "similarity_boost": 0.78,
-            "style": 0.25,
+            "style": 0.30,
         },
     }).encode("utf-8")
 
@@ -202,7 +233,8 @@ async def render_all(data: dict, provider: str):
         raw_path = f"build/parts/scene_{idx}_raw.mp3"
         clean_path = f"build/parts/scene_{idx}.mp3"
         display_text = scene["narration"].strip()
-        spoken_text = to_spoken_text(display_text)
+        raw_spoken = (scene.get("spoken_narration") or display_text).strip()
+        spoken_text = to_spoken_text(raw_spoken)
 
         print(f"Scene {idx} ({scene['id']}) -> speaker={speaker} via {provider}")
         if provider == "elevenlabs":

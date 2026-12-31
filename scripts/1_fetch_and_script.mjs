@@ -127,7 +127,14 @@ Format: 2D Whiteboard + Character Duo dialogue between:
 - "rohan": curious young Indian investor asking sharp, relatable questions
 - "priya": calm, smart friend who explains using ONE simple everyday Indian analogy (like chai, kirana khaata, petrol tank, salary budget, EMI, Swiggy order)
 
-Language: Natural spoken HINGLISH written in Roman letters (mix of simple Hindi + everyday English like "bill", "market", "impact", "rupee"). NO Devanagari script.
+CRITICAL — TWO NARRATION FIELDS PER SCENE:
+1. "narration": Natural spoken HINGLISH in Roman letters ONLY (for on-screen captions). NO Devanagari here.
+2. "spoken_narration": The EXACT same sentence word-for-word, written with **Devanagari script for Hindi words** and **English script for English/finance words, numbers, and brand names** so TTS pronounces Hinglish naturally.
+   Example:
+   - "narration": "Sensex 636 points gir gaya, lekin Nifty mein kya hua?"
+   - "spoken_narration": "Sensex 636 points गिर गया, लेकिन Nifty में क्या हुआ?"
+   - Keep the SAME word count between "narration" and "spoken_narration" so caption timing stays synced.
+   - For outro handles in "spoken_narration", write "Metric Mint dot daily" and "Metric Mint daily".
 
 TASK 1 — Pick the SINGLE best story scored on wallet_impact, surprise, debate, visual_potential, freshness.
 Prefer stories with FINAL closing numbers and concrete drivers.
@@ -166,7 +173,8 @@ TASK 2 — Return ONLY valid JSON:
       "subtext": "1 short line in Hinglish with the twist/contradiction",
       "analogy_line": "Short 4-6 word Indian analogy label",
       "chart_trend": "up | down | volatile | none",
-      "narration": "Max 12 words in natural Hinglish. Rohan opens with the surprise/contradiction."
+      "narration": "Max 12 words in Romanized Hinglish. Rohan opens with the surprise/contradiction.",
+      "spoken_narration": "Exact same sentence with Hindi words in Devanagari and English words in Latin."
     },
     {
       "id": "process",
@@ -181,7 +189,8 @@ TASK 2 — Return ONLY valid JSON:
         { "code": "02", "label": "Real Driver", "detail": "Max 5 words sourced from report" },
         { "code": "03", "label": "Result", "detail": "Max 5 words sourced from report" }
       ],
-      "narration": "22-28 words in natural Hinglish. Priya explains the real catalyst using the everyday Indian analogy."
+      "narration": "22-28 words in Romanized Hinglish. Priya explains the real catalyst using the everyday Indian analogy.",
+      "spoken_narration": "Exact same sentence with Hindi words in Devanagari and English words in Latin."
     },
     {
       "id": "impact",
@@ -196,7 +205,8 @@ TASK 2 — Return ONLY valid JSON:
         { "asset": "Specific sector/index/group", "direction": "up | down | neutral", "move": "Exact % or pts if in source else ''", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" },
         { "asset": "Specific sector/index/group", "direction": "up | down | neutral", "move": "Exact % or pts if in source else ''", "tag": "GAINED | FELL | WATCH", "note": "Max 4 words" }
       ],
-      "narration": "20-26 words in natural Hinglish covering who moved and why—do NOT repeat the exact hook stat again."
+      "narration": "20-26 words in Romanized Hinglish covering who moved and why—do NOT repeat the exact hook stat again.",
+      "spoken_narration": "Exact same sentence with Hindi words in Devanagari and English words in Latin."
     },
     {
       "id": "takeaway",
@@ -208,7 +218,8 @@ TASK 2 — Return ONLY valid JSON:
       "headline": "Max 5 words",
       "action_point": "1 clear factual thing to watch OR sharp Hinglish question (NO buy/sell/rebalance advice)",
       "part_two_hook": "IG @metricmint.daily • YT @metricmintdaily",
-      "narration": "12-18 words in natural Hinglish wrapping up + asking the viewer question + 'Follow @metricmint.daily aur subscribe karo @metricmintdaily.'"
+      "narration": "12-18 words in Romanized Hinglish wrapping up + asking the viewer question + 'Follow @metricmint.daily aur subscribe karo @metricmintdaily.'",
+      "spoken_narration": "Exact same sentence with Hindi words in Devanagari, using 'Metric Mint dot daily' and 'Metric Mint daily'."
     }
   ]
 }
@@ -216,11 +227,10 @@ TASK 2 — Return ONLY valid JSON:
 STRICT RULES:
 - ZERO invented numbers, percentages, prices, or dates. If not in the source snippet, leave "move": "" and "has_real_data": false.
 - NO financial advice: never say "buy", "sell", "kharido", "becho", "rebalance", or "invest in".
-- Use natural spoken Hinglish in Roman letters only (NO Devanagari).
 - Avoid vague filler ("selling pressure", "global cues", "track institutional flows", "game-changer", "buckle up").
 - Do NOT say "BSE Sensex" in narration—just say "Sensex".
-- Overall direction must match colour: #DC2626 (red) for falls, #059669 (green) for gains.
 - In the takeaway narration, ALWAYS name @metricmint.daily (Instagram) or @metricmintdaily (YouTube)—never end with just "like aur subscribe karo".
+- Overall direction must match colour: #DC2626 (red) for falls, #059669 (green) for gains.
 
 Candidate stories:
 ${JSON.stringify(fresh)}`;
@@ -275,6 +285,5 @@ seen.push(data.source_url);
 fs.writeFileSync(seenPath, JSON.stringify(seen.slice(-500), null, 2));
 
 console.log('Hinglish Duo script ready:', data.title);
-console.log('Direction:', data.overall_direction, '| Accent:', data.accent_color);
-console.log('Metaphor:', data.visual_metaphor);
-console.log('Hook (Rohan):', hookScene?.narration);
+console.log('Hook (Caption):', hookScene?.narration);
+console.log('Hook (Spoken): ', hookScene?.spoken_narration);
