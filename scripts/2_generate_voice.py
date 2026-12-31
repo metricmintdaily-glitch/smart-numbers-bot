@@ -6,10 +6,12 @@ import re
 import subprocess
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 import edge_tts
 
 ELEVEN_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVEN_MODEL_ID = os.environ.get("ELEVENLABS_MODEL_ID", "eleven_flash_v2_5")
+STATUS_PATH = "build/pipeline_status.json"
 
 # Separate voice IDs per character
 ELEVEN_VOICES = {
@@ -56,11 +58,26 @@ SPOKEN_FIXES = {
 }
 
 
+def save_status(step: str, entry: dict) -> None:
+    current = {}
+    if os.path.exists(STATUS_PATH):
+        try:
+            with open(STATUS_PATH, "r", encoding="utf-8") as f:
+                current = json.load(f)
+        except Exception:
+            current = {}
+    current[step] = {**entry, "updated_at": datetime.now(timezone.utc).isoformat()}
+    os.makedirs("build", exist_ok=True)
+    with open(STATUS_PATH, "w", encoding="utf-8") as f:
+        json.dump(current, f, ensure_ascii=False, indent=2)
+
+
 def to_spoken_text(text: str) -> str:
     spoken = text
     for pattern, repl in SPOKEN_FIXES.items():
         spoken = re.sub(pattern, repl, spoken, flags=re.IGNORECASE)
     return spoken
+
 
 def get_duration(audio_path: str) -> float:
     out = subprocess.check_output([
@@ -157,20 +174,31 @@ def synth_elevenlabs(text: str, mp3_path: str, voice_id: str):
     return words
 
 
-async def synth_edge_tts(text: str, mp3_path: str, voice: str):
-    communicate = edge_tts.Communicate(
-        text, voice, rate=FALLBACK_RATE, boundary="WordBoundary"
-    )
-    words = []
-    with open(mp3_path, "wb") as f:
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                start = chunk["offset"] / 10_000_000
-                dur = chunk["duration"] / 10_000_000
-                words.append({"text": chunk["text"], "start": start, "end": start + dur})
-    return words
+async def synth_edge_tts(text: str, mp3_path: str, voice: str, retries: int = 3):
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            communicate = edge_tts.Communicate(
+                text, voice, rate=FALLBACK_RATE, boundary="WordBoundary"
+            )
+            words = []
+            with open(mp3_path, "wb") as f:
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        f.write(chunk["data"])
+                    elif chunk["type"] == "WordBoundary":
+                        start = chunk["offset"] / 10_000_000
+                        dur = chunk["duration"] / 10_000_000
+                        words.append({"text": chunk["text"], "start": start, "end": start + dur})
+            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) >= 1000:
+                return words
+            raise RuntimeError("Edge-TTS produced an empty audio file")
+        except Exception as err:
+            last_err = err
+            print(f"Edge-TTS attempt {attempt}/{retries} failed: {err}")
+            if attempt < retries:
+                await asyncio.sleep(3 * attempt)
+    raise last_err
 
 
 def build_caption_chunks(display_text: str, words: list, offset: float, total_dur: float, lead_shift: float):
@@ -253,22 +281,42 @@ async def main():
 
     os.makedirs("build/parts", exist_ok=True)
     provider_used = None
+    eleven_err = None
 
     if ELEVEN_API_KEY:
         try:
             print(f"Trying ElevenLabs ({ELEVEN_MODEL_ID}) rohan={ELEVEN_VOICES['rohan']} priya={ELEVEN_VOICES['priya']}")
             concat_lines, all_captions, scene_timings = await render_all(data, "elevenlabs")
             provider_used = f"elevenlabs:{ELEVEN_MODEL_ID}"
+            save_status("voice", {"provider": provider_used, "status": "success"})
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")[:300]
-            print(f"ElevenLabs HTTP {e.code}: {body}")
+            eleven_err = f"HTTP {e.code}: {body}"
+            print(f"ElevenLabs {eleven_err}")
         except Exception as e:
-            print(f"ElevenLabs failed: {e}")
+            eleven_err = str(e)
+            print(f"ElevenLabs failed: {eleven_err}")
+    else:
+        eleven_err = "ELEVENLABS_API_KEY not set"
 
     if not provider_used:
         print("Falling back to edge-tts (Prabhat=Rohan, Neerja=Priya)...")
-        concat_lines, all_captions, scene_timings = await render_all(data, "edge")
-        provider_used = "edge-tts:duo"
+        try:
+            concat_lines, all_captions, scene_timings = await render_all(data, "edge")
+            provider_used = "edge-tts:duo"
+            save_status("voice", {
+                "provider": provider_used,
+                "status": "fallback_used",
+                "elevenlabs_error": eleven_err,
+            })
+        except Exception as edge_err:
+            save_status("voice", {
+                "provider": "none",
+                "status": "failed",
+                "elevenlabs_error": eleven_err,
+                "edge_tts_error": str(edge_err),
+            })
+            raise
 
     for idx, (s, e) in enumerate(scene_timings):
         data["scenes"][idx]["start"] = s
@@ -289,7 +337,7 @@ async def main():
     data["captions"] = all_captions
 
     with open("build/script.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
     print(
         f"Voice ready ({provider_used}): "

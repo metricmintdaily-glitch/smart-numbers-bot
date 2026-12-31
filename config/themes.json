@@ -1,0 +1,38 @@
+{
+    "market_shock": {
+      "label": "Market Alert",
+      "keywords": ["war", "crash", "fall", "drop", "shock", "chaos", "volatile", "inflation", "oil", "iran", "us"],
+      "bg_start": "#1A0505",
+      "bg_end": "#3B0A0A",
+      "accent": "#FF3B30",
+      "card_bg": "#240909",
+      "badge_text": "#FFFFFF"
+    },
+    "wealth_growth": {
+      "label": "Wealth & SIP",
+      "keywords": ["sip", "mutual fund", "nifty", "sensex", "rally", "profit", "gold", "silver", "return", "invest"],
+      "bg_start": "#041F1A",
+      "bg_end": "#0A3D31",
+      "accent": "#00D09C",
+      "card_bg": "#082922",
+      "badge_text": "#041F1A"
+    },
+    "policy_money": {
+      "label": "Policy & Tax",
+      "keywords": ["rbi", "repo", "rate", "tax", "budget", "gst", "sebi", "bank", "emi", "loan"],
+      "bg_start": "#09152B",
+      "bg_end": "#142D5C",
+      "accent": "#F5A623",
+      "card_bg": "#0E1F40",
+      "badge_text": "#09152B"
+    },
+    "tech_future": {
+      "label": "Tech & AI",
+      "keywords": ["ai", "tech", "startup", "ipo", "chip", "apple", "google", "crypto", "upi"],
+      "bg_start": "#0B0D21",
+      "bg_end": "#1D1B4B",
+      "accent": "#7C5CFF",
+      "card_bg": "#141436",
+      "badge_text": "#FFFFFF"
+    }
+  }
