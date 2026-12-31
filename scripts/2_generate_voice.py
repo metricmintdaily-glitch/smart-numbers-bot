@@ -175,26 +175,18 @@ async def synth_edge_tts(text: str, mp3_path: str, voice: str):
 
 def build_caption_chunks(display_text: str, words: list, offset: float, total_dur: float, lead_shift: float):
     display_tokens = display_text.split()
-    if not words:
+    if not words or len(display_tokens) != len(words):
         per_word = total_dur / max(len(display_tokens), 1)
         words = [
             {"text": tok, "start": i * per_word, "end": (i + 1) * per_word}
             for i, tok in enumerate(display_tokens)
         ]
 
-        # Always map captions to Roman display_text tokens so Devanagari never leaks onto screen
-        if len(display_tokens) != len(words):
-            per_word = total_dur / max(len(display_tokens), 1)
-            words = [
-                {"text": tok, "start": i * per_word, "end": (i + 1) * per_word}
-                for i, tok in enumerate(display_tokens)
-            ]
+    chunks = []
+    group = []
 
-        chunks = []
-        group = []
-
-        for idx, w in enumerate(words):
-            tok_text = display_tokens[idx]
+    for idx, w in enumerate(words):
+        tok_text = display_tokens[idx]
         s = max(0.0, w["start"] - lead_shift)
         e = max(s + 0.08, min(total_dur, w["end"] - lead_shift))
         group.append({"text": tok_text, "start": s, "end": e})
