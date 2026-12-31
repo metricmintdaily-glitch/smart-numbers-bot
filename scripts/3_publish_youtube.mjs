@@ -53,7 +53,7 @@ try {
           snippet: {
             title: data.title,
             description: `${data.caption}\n\n${data.pinned_comment}`,
-            categoryId: '28',
+            categoryId: '27',
           },
           status: { privacyStatus: 'public', selfDeclaredMadeForKids: false },
         },
