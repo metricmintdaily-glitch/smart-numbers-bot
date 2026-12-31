@@ -61,13 +61,14 @@ jobs:
           gh release delete latest-reel -y || true
           gh release create latest-reel build/output.mp4 --title "Latest Reel" --notes "Temp video for Meta API"
 
-      - name: 5. Publish to YouTube & Instagram
+      - name: 5. Publish to YouTube, Instagram & Facebook
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           PUBLIC_VIDEO_URL: "https://github.com/${{ github.repository }}/releases/download/latest-reel/output.mp4"
         run: |
           node scripts/3_publish_youtube.mjs
