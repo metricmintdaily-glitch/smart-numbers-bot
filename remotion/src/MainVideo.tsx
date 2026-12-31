@@ -702,7 +702,10 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
   const bg = SCENE_BG[scene?.id] || '#FEF3C7';
   const activeCaption = props.captions.find((c) => t >= c.start && t <= c.end + 0.16);
   const sceneStartFrame = Math.round((scene?.start || 0) * fps);
-  const sceneDurFrames = Math.max(20, Math.round(((scene?.end || 10) - (scene?.start || 0)) * fps));
+  const isLastScene = currentIdx === props.scenes.length - 1;
+  const sceneDurFrames = isLastScene
+    ? Math.max(20, durationInFrames - sceneStartFrame)
+    : Math.max(20, Math.round(((scene?.end || 10) - (scene?.start || 0)) * fps));
 
   return (
     <AbsoluteFill style={{ fontFamily, backgroundColor: bg, overflow: 'hidden' }}>

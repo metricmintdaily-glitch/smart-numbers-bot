@@ -182,12 +182,19 @@ def build_caption_chunks(display_text: str, words: list, offset: float, total_du
             for i, tok in enumerate(display_tokens)
         ]
 
-    use_display = len(display_tokens) == len(words)
-    chunks = []
-    group = []
+        # Always map captions to Roman display_text tokens so Devanagari never leaks onto screen
+        if len(display_tokens) != len(words):
+            per_word = total_dur / max(len(display_tokens), 1)
+            words = [
+                {"text": tok, "start": i * per_word, "end": (i + 1) * per_word}
+                for i, tok in enumerate(display_tokens)
+            ]
 
-    for idx, w in enumerate(words):
-        tok_text = display_tokens[idx] if use_display else w["text"]
+        chunks = []
+        group = []
+
+        for idx, w in enumerate(words):
+            tok_text = display_tokens[idx]
         s = max(0.0, w["start"] - lead_shift)
         e = max(s + 0.08, min(total_dur, w["end"] - lead_shift))
         group.append({"text": tok_text, "start": s, "end": e})
