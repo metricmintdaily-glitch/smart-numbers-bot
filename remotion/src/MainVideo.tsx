@@ -63,13 +63,13 @@ export type VideoProps = {
 };
 
 const SCENE_BG: Record<Scene['id'], string> = {
-  hook: '#FEF3C7',      // warm cream yellow
-  process: '#E0F2FE',   // crisp sky blue
-  impact: '#EDE9FE',    // soft lavender
-  takeaway: '#DCFCE7',  // fresh mint
+  hook: '#FEF3C7',
+  process: '#E0F2FE',
+  impact: '#EDE9FE',
+  takeaway: '#DCFCE7',
 };
 
-/** 2D SVG Character with blinking, expressions, and speaking bounce */
+/** 2D SVG Character with distinct male/female design and animated arms/hands */
 const CharacterSVG: React.FC<{
   name: 'Rohan' | 'Priya';
   isSpeaking: boolean;
@@ -78,10 +78,38 @@ const CharacterSVG: React.FC<{
   accent: string;
 }> = ({ name, isSpeaking, mood, shirtColor, accent }) => {
   const frame = useCurrentFrame();
-  const bounce = isSpeaking ? Math.abs(Math.sin(frame * 0.32)) * -10 : Math.sin(frame * 0.06) * -3;
-  const blink = frame % 95 > 89;
-  const mouthOpen = isSpeaking ? 6 + Math.abs(Math.sin(frame * 0.45)) * 10 : mood === 'shocked' ? 12 : 4;
   const isPriya = name === 'Priya';
+
+  const bounce = isSpeaking ? Math.abs(Math.sin(frame * 0.28)) * -9 : Math.sin(frame * 0.06) * -3;
+  const headTilt = isSpeaking ? Math.sin(frame * 0.14) * 3 : 0;
+  const blink = frame % 92 > 86;
+  const mouthH = isSpeaking ? 5 + Math.abs(Math.sin(frame * 0.44)) * 9 : mood === 'shocked' ? 11 : 4;
+
+  // Hand animation angles based on mood & speaker
+  const leftArmAngle = isSpeaking
+    ? mood === 'shocked'
+      ? -48 + Math.sin(frame * 0.28) * 10
+      : mood === 'happy'
+        ? -24 + Math.sin(frame * 0.22) * 18
+        : -18 + Math.sin(frame * 0.2) * 16
+    : mood === 'shocked'
+      ? -40
+      : 10;
+
+  const rightArmAngle = isSpeaking
+    ? mood === 'shocked'
+      ? 48 + Math.cos(frame * 0.28) * 10
+      : mood === 'thinking'
+        ? -130 + Math.sin(frame * 0.16) * 5
+        : isPriya
+          ? -105 + Math.sin(frame * 0.24) * 14 // gestures up toward whiteboard
+          : 22 + Math.cos(frame * 0.22) * 16
+    : mood === 'thinking'
+      ? -126
+      : -10;
+
+  const skin = '#F2C6A0';
+  const skinShadow = '#E3AF86';
 
   return (
     <div
@@ -89,19 +117,18 @@ const CharacterSVG: React.FC<{
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        transform: `translateY(${bounce}px) scale(${isSpeaking ? 1.05 : 0.94})`,
-        opacity: isSpeaking ? 1 : 0.82,
+        transform: `translateY(${bounce}px) scale(${isSpeaking ? 1.06 : 0.94})`,
+        opacity: isSpeaking ? 1 : 0.85,
       }}
     >
-      {/* Active speaker pill */}
       <div
         style={{
           marginBottom: 8,
-          padding: '6px 18px',
+          padding: '6px 20px',
           borderRadius: 999,
           background: isSpeaking ? accent : '#FFFFFF',
           color: isSpeaking ? '#FFFFFF' : '#475569',
-          border: `3px solid ${INK}`,
+          border: `3.5px solid ${INK}`,
           fontSize: 22,
           fontWeight: 900,
         }}
@@ -109,118 +136,208 @@ const CharacterSVG: React.FC<{
         {name.toUpperCase()}
       </div>
 
-      <svg width="240" height="270" viewBox="0 0 240 270">
-        {/* Soft floor shadow */}
-        <ellipse cx="120" cy="256" rx="74" ry="12" fill="rgba(15,23,42,0.14)" />
+      <svg width="310" height="330" viewBox="0 0 310 330" style={{ overflow: 'visible' }}>
+        {/* Floor shadow */}
+        <ellipse cx="155" cy="316" rx="92" ry="13" fill="rgba(15,23,42,0.16)" />
 
-        {/* Shoulders / torso */}
+        {/* PRIYA BACK HAIR — drawn BEHIND shoulders so it never looks like a beard */}
+        {isPriya && (
+          <path
+            d="M 88 122 C 74 176 72 246 90 278 L 220 278 C 238 246 236 176 222 122 Z"
+            fill="#271B18"
+            stroke={INK}
+            strokeWidth="6"
+            strokeLinejoin="round"
+          />
+        )}
+
+        {/* LEFT ARM (animated) */}
+        <g transform={`translate(90, 224) rotate(${leftArmAngle})`}>
+          <path
+            d="M 0 0 L -26 68"
+            stroke={shirtColor}
+            strokeWidth="28"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 0 0 L -26 68"
+            stroke={INK}
+            strokeWidth="36"
+            strokeLinecap="round"
+            opacity="0.99"
+            style={{ mixBlendMode: 'destination-over' }}
+          />
+          <path d="M 0 0 L -26 68" stroke={shirtColor} strokeWidth="26" strokeLinecap="round" />
+          <circle cx="-29" cy="76" r="15" fill={skin} stroke={INK} strokeWidth="5" />
+        </g>
+
+        {/* RIGHT ARM (animated) */}
+        <g transform={`translate(220, 224) rotate(${rightArmAngle})`}>
+          <path
+            d="M 0 0 L 26 68"
+            stroke={INK}
+            strokeWidth="36"
+            strokeLinecap="round"
+          />
+          <path d="M 0 0 L 26 68" stroke={shirtColor} strokeWidth="26" strokeLinecap="round" />
+          <circle cx="29" cy="76" r="15" fill={skin} stroke={INK} strokeWidth="5" />
+          {/* Pointing finger when Priya explains */}
+          {isPriya && isSpeaking && mood === 'explaining' && (
+            <line
+              x1="34"
+              y1="66"
+              x2="46"
+              y2="46"
+              stroke={skin}
+              strokeWidth="10"
+              strokeLinecap="round"
+            />
+          )}
+        </g>
+
+        {/* TORSO / SHIRT */}
         <path
-          d="M 48 252 Q 48 184 120 184 Q 192 184 192 252 Z"
+          d="M 80 310 Q 82 212 155 212 Q 228 212 230 310 Z"
           fill={shirtColor}
           stroke={INK}
           strokeWidth="6"
           strokeLinejoin="round"
         />
-        {/* Collar */}
-        <path d="M 96 186 L 120 214 L 144 186" fill="#FFFFFF" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
 
-        {/* Neck */}
-        <rect x="104" y="158" width="32" height="32" rx="10" fill="#E8B896" stroke={INK} strokeWidth="5" />
-
-        {/* Back hair for Priya */}
-        {isPriya && (
-          <path
-            d="M 60 112 Q 52 178 82 184 L 158 184 Q 188 178 180 112 Z"
-            fill="#1E293B"
-            stroke={INK}
-            strokeWidth="5"
-          />
-        )}
-
-        {/* Ears */}
-        <circle cx="62" cy="112" r="14" fill="#E8B896" stroke={INK} strokeWidth="5" />
-        <circle cx="178" cy="112" r="14" fill="#E8B896" stroke={INK} strokeWidth="5" />
-
-        {/* Head */}
-        <ellipse cx="120" cy="108" rx="58" ry="62" fill="#F1C7A8" stroke={INK} strokeWidth="6" />
-
-        {/* Front Hair */}
+        {/* Collar / Kurti neckline */}
         {isPriya ? (
           <path
-            d="M 62 96 Q 68 42 124 44 Q 174 44 178 96 Q 150 66 116 74 Q 82 70 62 96 Z"
-            fill="#1E293B"
+            d="M 132 214 L 155 244 L 178 214"
+            fill="#FDE68A"
             stroke={INK}
             strokeWidth="5"
+            strokeLinejoin="round"
           />
         ) : (
           <path
-            d="M 62 96 Q 62 42 120 42 Q 178 42 178 96 Q 154 70 120 74 Q 86 70 62 96 Z"
-            fill="#1E293B"
+            d="M 130 214 L 155 246 L 180 214"
+            fill="#FFFFFF"
             stroke={INK}
             strokeWidth="5"
+            strokeLinejoin="round"
           />
         )}
 
-        {/* Brows */}
-        <path
-          d={mood === 'shocked' ? 'M 86 82 Q 98 72 108 82' : 'M 86 88 Q 98 83 108 88'}
-          fill="none"
-          stroke={INK}
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-        <path
-          d={mood === 'shocked' ? 'M 132 82 Q 142 72 154 82' : 'M 132 88 Q 142 83 154 88'}
-          fill="none"
-          stroke={INK}
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
+        {/* HEAD GROUP */}
+        <g transform={`rotate(${headTilt} 155 186)`}>
+          {/* Neck */}
+          <rect x="139" y="182" width="32" height="36" rx="10" fill={skinShadow} stroke={INK} strokeWidth="5" />
 
-        {/* Eyes */}
-        {blink ? (
-          <>
-            <line x1="88" y1="104" x2="106" y2="104" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-            <line x1="134" y1="104" x2="152" y2="104" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-          </>
-        ) : (
-          <>
-            <circle cx="97" cy="104" r={mood === 'shocked' ? 8 : 6.5} fill={INK} />
-            <circle cx="143" cy="104" r={mood === 'shocked' ? 8 : 6.5} fill={INK} />
-            <circle cx="99" cy="101" r="2.2" fill="#FFFFFF" />
-            <circle cx="145" cy="101" r="2.2" fill="#FFFFFF" />
-          </>
-        )}
+          {/* Ears + Priya earrings */}
+          <circle cx="96" cy="130" r="14" fill={skinShadow} stroke={INK} strokeWidth="5" />
+          <circle cx="214" cy="130" r="14" fill={skinShadow} stroke={INK} strokeWidth="5" />
+          {isPriya && (
+            <>
+              <circle cx="96" cy="148" r="6" fill="#F59E0B" stroke={INK} strokeWidth="3.5" />
+              <circle cx="214" cy="148" r="6" fill="#F59E0B" stroke={INK} strokeWidth="3.5" />
+            </>
+          )}
 
-        {/* Glasses for Priya */}
-        {isPriya && (
-          <g fill="none" stroke={INK} strokeWidth="4">
-            <rect x="82" y="92" width="30" height="24" rx="7" />
-            <rect x="128" y="92" width="30" height="24" rx="7" />
-            <line x1="112" y1="104" x2="128" y2="104" />
-          </g>
-        )}
+          {/* Face */}
+          <ellipse cx="155" cy="126" rx="58" ry="62" fill={skin} stroke={INK} strokeWidth="6" />
 
-        {/* Cheeks */}
-        <circle cx="84" cy="124" r="8" fill="#F43F5E" opacity="0.22" />
-        <circle cx="156" cy="124" r="8" fill="#F43F5E" opacity="0.22" />
+          {/* Front Hair */}
+          {isPriya ? (
+            <path
+              d="M 94 114 C 96 54 214 54 216 114 C 194 82 146 76 94 114 Z"
+              fill="#271B18"
+              stroke={INK}
+              strokeWidth="5"
+              strokeLinejoin="round"
+            />
+          ) : (
+            <path
+              d="M 96 114 C 98 54 212 54 214 114 C 188 84 122 84 96 114 Z"
+              fill="#1E293B"
+              stroke={INK}
+              strokeWidth="5"
+              strokeLinejoin="round"
+            />
+          )}
 
-        {/* Mouth */}
-        {mood === 'happy' && !isSpeaking ? (
-          <path d="M 102 134 Q 120 152 138 134" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-        ) : mood === 'thinking' && !isSpeaking ? (
-          <line x1="108" y1="138" x2="134" y2="135" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-        ) : (
-          <ellipse cx="120" cy="138" rx={isSpeaking ? 13 : 11} ry={mouthOpen} fill="#7F1D1D" stroke={INK} strokeWidth="4" />
-        )}
+          {/* Eyebrows */}
+          <path
+            d={mood === 'shocked' ? 'M 120 98 Q 132 88 144 98' : 'M 120 104 Q 132 98 144 104'}
+            fill="none"
+            stroke={INK}
+            strokeWidth={isPriya ? 4 : 5.5}
+            strokeLinecap="round"
+          />
+          <path
+            d={mood === 'shocked' ? 'M 166 98 Q 178 88 190 98' : 'M 166 104 Q 178 98 190 104'}
+            fill="none"
+            stroke={INK}
+            strokeWidth={isPriya ? 4 : 5.5}
+            strokeLinecap="round"
+          />
 
-        {/* Small speech indicator bubble for active speaker */}
+          {/* Eyes */}
+          {blink ? (
+            <>
+              <line x1="124" y1="122" x2="142" y2="122" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+              <line x1="168" y1="122" x2="186" y2="122" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <circle cx="133" cy="122" r={mood === 'shocked' ? 8 : 6.5} fill={INK} />
+              <circle cx="177" cy="122" r={mood === 'shocked' ? 8 : 6.5} fill={INK} />
+              <circle cx="135" cy="119" r="2.2" fill="#FFFFFF" />
+              <circle cx="179" cy="119" r="2.2" fill="#FFFFFF" />
+              {isPriya && (
+                <>
+                  <line x1="124" y1="115" x2="119" y2="111" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+                  <line x1="186" y1="115" x2="191" y2="111" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+                </>
+              )}
+            </>
+          )}
+
+          {/* Small bindi for Priya */}
+          {isPriya && <circle cx="155" cy="101" r="3.2" fill="#DC2626" />}
+
+          {/* Glasses for Priya */}
+          {isPriya && (
+            <g fill="none" stroke={INK} strokeWidth="4">
+              <rect x="116" y="109" width="32" height="25" rx="8" />
+              <rect x="162" y="109" width="32" height="25" rx="8" />
+              <line x1="148" y1="121" x2="162" y2="121" />
+            </g>
+          )}
+
+          {/* Blush */}
+          <circle cx="118" cy="142" r="8" fill="#F43F5E" opacity="0.22" />
+          <circle cx="192" cy="142" r="8" fill="#F43F5E" opacity="0.22" />
+
+          {/* Mouth */}
+          {mood === 'happy' && !isSpeaking ? (
+            <path d="M 137 152 Q 155 170 173 152" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+          ) : mood === 'thinking' && !isSpeaking ? (
+            <line x1="143" y1="156" x2="169" y2="153" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+          ) : (
+            <ellipse
+              cx="155"
+              cy="156"
+              rx={isSpeaking ? 13 : 11}
+              ry={mouthH}
+              fill={isPriya ? '#BE123C' : '#7F1D1D'}
+              stroke={INK}
+              strokeWidth="4"
+            />
+          )}
+        </g>
+
+        {/* Active speech dots */}
         {isSpeaking && (
-          <g transform={`translate(${isPriya ? -6 : 196}, 30)`}>
-            <circle cx="24" cy="24" r="20" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
-            <circle cx="16" cy="24" r="3" fill={accent} />
-            <circle cx="24" cy="24" r="3" fill={accent} />
-            <circle cx="32" cy="24" r="3" fill={accent} />
+          <g transform={`translate(${isPriya ? 26 : 236}, 46)`}>
+            <circle cx="24" cy="24" r="21" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="16" cy="24" r="3.5" fill={accent} />
+            <circle cx="24" cy="24" r="3.5" fill={accent} />
+            <circle cx="32" cy="24" r="3.5" fill={accent} />
           </g>
         )}
       </svg>
@@ -228,7 +345,6 @@ const CharacterSVG: React.FC<{
   );
 };
 
-/** Top whiteboard progress tabs (inspired by reference explainer board) */
 const BoardTabs: React.FC<{ scenes: Scene[]; activeIdx: number; accent: string }> = ({
   scenes,
   activeIdx,
@@ -244,11 +360,11 @@ const BoardTabs: React.FC<{ scenes: Scene[]; activeIdx: number; accent: string }
           style={{
             flex: 1,
             textAlign: 'center',
-            padding: '10px 8px',
+            padding: '12px 8px',
             borderRadius: 12,
             background: active ? accent : done ? INK : '#F1F5F9',
             color: active || done ? '#FFFFFF' : '#64748B',
-            fontSize: 20,
+            fontSize: 22,
             fontWeight: 900,
             letterSpacing: 0.6,
           }}
@@ -260,7 +376,6 @@ const BoardTabs: React.FC<{ scenes: Scene[]; activeIdx: number; accent: string }
   </div>
 );
 
-/** Whiteboard inner content per scene */
 const WhiteboardContent: React.FC<{
   scene: Scene;
   accent: string;
@@ -273,15 +388,25 @@ const WhiteboardContent: React.FC<{
 
   if (scene.id === 'hook') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingTop: 28, textAlign: 'center', alignItems: 'center' }}>
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          textAlign: 'center',
+          gap: 28,
+        }}
+      >
         <div
           style={{
-            padding: '8px 20px',
+            padding: '10px 24px',
             borderRadius: 999,
             background: `${accent}18`,
             border: `2.5px solid ${accent}`,
             color: accent,
-            fontSize: 24,
+            fontSize: 26,
             fontWeight: 900,
             letterSpacing: 1.2,
           }}
@@ -292,11 +417,11 @@ const WhiteboardContent: React.FC<{
         {scene.big_stat && (
           <div
             style={{
-              fontSize: 108,
-              lineHeight: 0.96,
+              fontSize: 122,
+              lineHeight: 0.94,
               fontWeight: 900,
               color: accent,
-              letterSpacing: -3.5,
+              letterSpacing: -4,
               transform: `scale(${interpolate(pop, [0, 1], [0.85, 1])})`,
             }}
           >
@@ -306,7 +431,7 @@ const WhiteboardContent: React.FC<{
 
         <h1
           style={{
-            fontSize: 56,
+            fontSize: 60,
             lineHeight: 1.06,
             fontWeight: 900,
             color: INK,
@@ -320,11 +445,11 @@ const WhiteboardContent: React.FC<{
         {scene.subtext && (
           <div
             style={{
-              padding: '16px 26px',
-              borderRadius: 16,
+              padding: '20px 30px',
+              borderRadius: 18,
               background: '#F8FAFC',
-              border: `3px dashed ${INK}`,
-              fontSize: 32,
+              border: `3.5px dashed ${INK}`,
+              fontSize: 34,
               fontWeight: 800,
               color: '#1E293B',
             }}
@@ -334,7 +459,7 @@ const WhiteboardContent: React.FC<{
         )}
 
         {(scene.analogy_line || metaphor) && (
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#475569' }}>
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#475569' }}>
             Example: <span style={{ color: accent }}>{scene.analogy_line || metaphor}</span>
           </div>
         )}
@@ -348,14 +473,14 @@ const WhiteboardContent: React.FC<{
     const activeStep = Math.min(Math.max(0, steps.length - 1), Math.floor(frame / perStep));
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 22 }}>
-        <div style={{ fontSize: 24, fontWeight: 900, color: accent, letterSpacing: 1.4 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 22 }}>
+        <div style={{ fontSize: 26, fontWeight: 900, color: accent, letterSpacing: 1.4 }}>
           {scene.kicker}
         </div>
-        <h2 style={{ fontSize: 48, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
+        <h2 style={{ fontSize: 52, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
           {scene.headline}
         </h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 8 }}>
           {steps.map((st, idx) => {
             const lit = idx === activeStep;
             return (
@@ -364,9 +489,9 @@ const WhiteboardContent: React.FC<{
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 20,
-                  padding: '22px 24px',
-                  borderRadius: 18,
+                  gap: 22,
+                  padding: '26px 28px',
+                  borderRadius: 20,
                   background: lit ? '#FFFBEB' : '#F8FAFC',
                   border: `3.5px solid ${lit ? accent : '#CBD5E1'}`,
                   transform: `scale(${lit ? 1.02 : 0.98})`,
@@ -374,12 +499,12 @@ const WhiteboardContent: React.FC<{
               >
                 <div
                   style={{
-                    minWidth: 68,
-                    height: 68,
-                    borderRadius: 14,
+                    minWidth: 74,
+                    height: 74,
+                    borderRadius: 16,
                     background: lit ? accent : INK,
                     color: '#FFFFFF',
-                    fontSize: 30,
+                    fontSize: 32,
                     fontWeight: 900,
                     display: 'flex',
                     alignItems: 'center',
@@ -389,10 +514,10 @@ const WhiteboardContent: React.FC<{
                   {st.code}
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 36, fontWeight: 900, color: INK, lineHeight: 1.08 }}>
+                  <div style={{ fontSize: 40, fontWeight: 900, color: INK, lineHeight: 1.08 }}>
                     {st.label}
                   </div>
-                  <div style={{ fontSize: 28, fontWeight: 600, color: '#334155', marginTop: 4 }}>
+                  <div style={{ fontSize: 30, fontWeight: 600, color: '#334155', marginTop: 6 }}>
                     {st.detail}
                   </div>
                 </div>
@@ -412,14 +537,14 @@ const WhiteboardContent: React.FC<{
     );
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 22 }}>
-        <div style={{ fontSize: 24, fontWeight: 900, color: accent, letterSpacing: 1.4 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 22 }}>
+        <div style={{ fontSize: 26, fontWeight: 900, color: accent, letterSpacing: 1.4 }}>
           {scene.kicker}
         </div>
-        <h2 style={{ fontSize: 48, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
+        <h2 style={{ fontSize: 52, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
           {scene.headline}
         </h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 8 }}>
           {items.map((item, i) => {
             const lit = i === activeIdx;
             const upper = (item.tag || '').toUpperCase();
@@ -434,33 +559,33 @@ const WhiteboardContent: React.FC<{
                   justifyContent: 'space-between',
                   alignItems: 'center',
                   gap: 14,
-                  padding: '22px 24px',
-                  borderRadius: 18,
+                  padding: '26px 26px',
+                  borderRadius: 20,
                   background: lit ? '#FFFFFF' : '#F8FAFC',
                   borderLeft: `10px solid ${color}`,
-                  border: `3px solid ${lit ? color : '#E2E8F0'}`,
+                  border: `3.5px solid ${lit ? color : '#E2E8F0'}`,
                   transform: `scale(${lit ? 1.02 : 0.98})`,
                 }}
               >
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 38, fontWeight: 900, color: INK, lineHeight: 1.08 }}>
+                  <div style={{ fontSize: 42, fontWeight: 900, color: INK, lineHeight: 1.08 }}>
                     {item.asset}
                   </div>
-                  <div style={{ fontSize: 28, fontWeight: 600, color: '#475569', marginTop: 4 }}>
+                  <div style={{ fontSize: 30, fontWeight: 600, color: '#475569', marginTop: 6 }}>
                     {item.note}
                   </div>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
                   {item.move && (
-                    <div style={{ fontSize: 34, fontWeight: 900, color }}>{item.move}</div>
+                    <div style={{ fontSize: 38, fontWeight: 900, color }}>{item.move}</div>
                   )}
                   <div
                     style={{
-                      padding: '8px 16px',
+                      padding: '8px 18px',
                       borderRadius: 10,
                       background: color,
                       color: '#FFFFFF',
-                      fontSize: 22,
+                      fontSize: 24,
                       fontWeight: 900,
                     }}
                   >
@@ -476,33 +601,42 @@ const WhiteboardContent: React.FC<{
     );
   }
 
-  // Takeaway
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 26, paddingTop: 34, alignItems: 'center', textAlign: 'center' }}>
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        textAlign: 'center',
+        gap: 30,
+      }}
+    >
       <div
         style={{
-          padding: '8px 22px',
+          padding: '10px 24px',
           borderRadius: 999,
           background: accent,
           color: '#FFFFFF',
-          fontSize: 24,
+          fontSize: 26,
           fontWeight: 900,
           letterSpacing: 1.2,
         }}
       >
         {scene.kicker}
       </div>
-      <h2 style={{ fontSize: 54, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
+      <h2 style={{ fontSize: 58, fontWeight: 900, color: INK, margin: 0, lineHeight: 1.06 }}>
         {scene.headline}
       </h2>
       {scene.action_point && (
         <div
           style={{
-            padding: '24px 28px',
-            borderRadius: 18,
+            padding: '28px 34px',
+            borderRadius: 20,
             background: '#F0FDF4',
-            border: `3.5px solid ${accent}`,
-            fontSize: 36,
+            border: `4px solid ${accent}`,
+            fontSize: 38,
             fontWeight: 800,
             color: INK,
             lineHeight: 1.28,
@@ -511,11 +645,11 @@ const WhiteboardContent: React.FC<{
           {scene.action_point}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
-        <div style={{ padding: '12px 22px', borderRadius: 12, background: INK, color: '#FFFFFF', fontSize: 24, fontWeight: 900 }}>
+      <div style={{ display: 'flex', gap: 18, marginTop: 8 }}>
+        <div style={{ padding: '14px 26px', borderRadius: 14, background: INK, color: '#FFFFFF', fontSize: 26, fontWeight: 900 }}>
           IG {IG_HANDLE}
         </div>
-        <div style={{ padding: '12px 22px', borderRadius: 12, background: accent, color: '#FFFFFF', fontSize: 24, fontWeight: 900 }}>
+        <div style={{ padding: '14px 26px', borderRadius: 14, background: accent, color: '#FFFFFF', fontSize: 26, fontWeight: 900 }}>
           YT {YT_HANDLE}
         </div>
       </div>
@@ -546,7 +680,6 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
 
   return (
     <AbsoluteFill style={{ fontFamily, backgroundColor: bg, overflow: 'hidden' }}>
-      {/* Soft notebook dot grid */}
       <div
         style={{
           position: 'absolute',
@@ -556,16 +689,14 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         }}
       />
 
-      {/* Top progress bar */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 10, background: 'rgba(15,23,42,0.1)' }}>
         <div style={{ height: '100%', width: `${progress}%`, background: accent }} />
       </div>
 
-      {/* Header bar */}
       <div
         style={{
           position: 'absolute',
-          top: 42,
+          top: 44,
           left: 48,
           right: 48,
           display: 'flex',
@@ -596,7 +727,7 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           top: 118,
           left: 44,
           right: 44,
-          height: 830,
+          height: 920,
           borderRadius: 34,
           background: '#FFFFFF',
           border: `5px solid ${INK}`,
@@ -618,15 +749,16 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         </Sequence>
       </div>
 
-      {/* PUNCHY HINGLISH CAPTION BAR (safe zone above buttons/descriptions) */}
+      {/* CAPTION BAR */}
       {activeCaption && (
         <div
           style={{
             position: 'absolute',
-            top: 992,
+            top: 1086,
             left: 52,
             right: 52,
             textAlign: 'center',
+            zIndex: 10,
           }}
         >
           <span
@@ -647,13 +779,26 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
         </div>
       )}
 
+      {/* Compact studio desk floor */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: 150,
+          background: '#E2E8F0',
+          borderTop: `5px solid ${INK}`,
+        }}
+      />
+
       {/* 2D CHARACTER DUO STAGE */}
       <div
         style={{
           position: 'absolute',
-          bottom: 340,
-          left: 60,
-          right: 60,
+          bottom: 120,
+          left: 36,
+          right: 36,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-end',
@@ -670,23 +815,10 @@ export const MainVideo: React.FC<VideoProps> = (props) => {
           name="Priya"
           isSpeaking={scene?.speaker === 'priya'}
           mood={scene?.priya_mood || 'explaining'}
-          shirtColor="#0D9488"
+          shirtColor="#DB2777"
           accent={accent}
         />
       </div>
-
-      {/* Bottom accent bar */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 310,
-          background: 'rgba(15,23,42,0.06)',
-          borderTop: `4px solid ${INK}`,
-        }}
-      />
 
       <Sequence from={0}>
         <Audio src={staticFile('voice.mp3')} />

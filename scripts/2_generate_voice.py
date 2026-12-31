@@ -9,11 +9,19 @@ import urllib.request
 import edge_tts
 
 ELEVEN_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-ELEVEN_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb").strip()
 ELEVEN_MODEL_ID = os.environ.get("ELEVENLABS_MODEL_ID", "eleven_flash_v2_5")
 
-FALLBACK_VOICE = os.environ.get("TTS_VOICE", "en-IN-PrabhatNeural")
-FALLBACK_RATE = os.environ.get("TTS_RATE", "+12%")
+# Separate voice IDs per character
+ELEVEN_VOICES = {
+    "rohan": os.environ.get("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb").strip(),
+    "priya": os.environ.get("ELEVENLABS_FEMALE_VOICE_ID", "EXAVITQu4vr4xnSDxMaL").strip(),
+}
+
+EDGE_VOICES = {
+    "rohan": os.environ.get("TTS_MALE_VOICE", "en-IN-PrabhatNeural"),
+    "priya": os.environ.get("TTS_FEMALE_VOICE", "en-IN-NeerjaNeural"),
+}
+FALLBACK_RATE = os.environ.get("TTS_RATE", "+10%")
 
 
 def get_duration(audio_path: str) -> float:
@@ -56,8 +64,8 @@ def trim_and_polish(raw_path: str, clean_path: str, lead_trim: float) -> None:
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def synth_elevenlabs(text: str, mp3_path: str):
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE_ID}/with-timestamps"
+def synth_elevenlabs(text: str, mp3_path: str, voice_id: str):
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps"
     payload = json.dumps({
         "text": text,
         "model_id": ELEVEN_MODEL_ID,
@@ -171,17 +179,19 @@ async def render_all(data: dict, provider: str):
     cursor = 0.0
 
     for idx, scene in enumerate(data["scenes"]):
+        speaker = "priya" if (scene.get("speaker") or "").lower() == "priya" else "rohan"
         if provider == "edge" and idx > 0:
-            await asyncio.sleep(4.0)
+            await asyncio.sleep(3.5)
 
         raw_path = f"build/parts/scene_{idx}_raw.mp3"
         clean_path = f"build/parts/scene_{idx}.mp3"
         display_text = scene["narration"].strip()
 
+        print(f"Scene {idx} ({scene['id']}) -> speaker={speaker} via {provider}")
         if provider == "elevenlabs":
-            words = synth_elevenlabs(display_text, raw_path)
+            words = synth_elevenlabs(display_text, raw_path, ELEVEN_VOICES[speaker])
         else:
-            words = await synth_edge_tts(display_text, raw_path, FALLBACK_VOICE)
+            words = await synth_edge_tts(display_text, raw_path, EDGE_VOICES[speaker])
 
         lead_trim = detect_leading_silence(raw_path)
         trim_and_polish(raw_path, clean_path, lead_trim)
@@ -206,7 +216,7 @@ async def main():
 
     if ELEVEN_API_KEY:
         try:
-            print(f"Trying ElevenLabs ({ELEVEN_MODEL_ID}, voice={ELEVEN_VOICE_ID})...")
+            print(f"Trying ElevenLabs ({ELEVEN_MODEL_ID}) rohan={ELEVEN_VOICES['rohan']} priya={ELEVEN_VOICES['priya']}")
             concat_lines, all_captions, scene_timings = await render_all(data, "elevenlabs")
             provider_used = f"elevenlabs:{ELEVEN_MODEL_ID}"
         except urllib.error.HTTPError as e:
@@ -216,9 +226,9 @@ async def main():
             print(f"ElevenLabs failed: {e}")
 
     if not provider_used:
-        print(f"Falling back to consistent edge-tts ({FALLBACK_VOICE}) for entire video...")
+        print("Falling back to edge-tts (Prabhat=Rohan, Neerja=Priya)...")
         concat_lines, all_captions, scene_timings = await render_all(data, "edge")
-        provider_used = f"edge-tts:{FALLBACK_VOICE}"
+        provider_used = "edge-tts:duo"
 
     for idx, (s, e) in enumerate(scene_timings):
         data["scenes"][idx]["start"] = s
