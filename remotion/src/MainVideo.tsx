@@ -645,12 +645,38 @@ const WhiteboardContent: React.FC<{
           {scene.action_point}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 18, marginTop: 8 }}>
-        <div style={{ padding: '14px 26px', borderRadius: 14, background: INK, color: '#FFFFFF', fontSize: 26, fontWeight: 900 }}>
-          IG {IG_HANDLE}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: '100%', marginTop: 10 }}>
+        <div
+          style={{
+            padding: '18px 26px',
+            borderRadius: 16,
+            background: INK,
+            color: '#FFFFFF',
+            fontSize: 30,
+            fontWeight: 900,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span style={{ color: '#FDE047', fontSize: 22 }}>FOLLOW ON IG</span>
+          <span>{IG_HANDLE}</span>
         </div>
-        <div style={{ padding: '14px 26px', borderRadius: 14, background: accent, color: '#FFFFFF', fontSize: 26, fontWeight: 900 }}>
-          YT {YT_HANDLE}
+        <div
+          style={{
+            padding: '18px 26px',
+            borderRadius: 16,
+            background: accent,
+            color: '#FFFFFF',
+            fontSize: 30,
+            fontWeight: 900,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span style={{ fontSize: 22, opacity: 0.92 }}>SUBSCRIBE ON YT</span>
+          <span>{YT_HANDLE}</span>
         </div>
       </div>
     </div>

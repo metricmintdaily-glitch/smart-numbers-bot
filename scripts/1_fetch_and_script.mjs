@@ -208,7 +208,7 @@ TASK 2 — Return ONLY valid JSON:
       "headline": "Max 5 words",
       "action_point": "1 clear factual thing to watch OR sharp Hinglish question (NO buy/sell/rebalance advice)",
       "part_two_hook": "IG @metricmint.daily • YT @metricmintdaily",
-      "narration": "12-16 words in natural Hinglish wrapping up + asking the viewer question + quick follow cue."
+      "narration": "12-18 words in natural Hinglish wrapping up + asking the viewer question + 'Follow @metricmint.daily aur subscribe karo @metricmintdaily.'"
     }
   ]
 }
@@ -220,6 +220,7 @@ STRICT RULES:
 - Avoid vague filler ("selling pressure", "global cues", "track institutional flows", "game-changer", "buckle up").
 - Do NOT say "BSE Sensex" in narration—just say "Sensex".
 - Overall direction must match colour: #DC2626 (red) for falls, #059669 (green) for gains.
+- In the takeaway narration, ALWAYS name @metricmint.daily (Instagram) or @metricmintdaily (YouTube)—never end with just "like aur subscribe karo".
 
 Candidate stories:
 ${JSON.stringify(fresh)}`;

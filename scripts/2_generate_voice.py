@@ -23,6 +23,22 @@ EDGE_VOICES = {
 }
 FALLBACK_RATE = os.environ.get("TTS_RATE", "+10%")
 
+SPOKEN_FIXES = {
+    r"@metricmint\.daily": "Metric Mint dot daily",
+    r"@metricmintdaily": "Metric Mint daily",
+    r"\bturant\b": "toorant",
+    r"\bgaadi\b": "gaadee",
+    r"\bkhabrein\b": "khabren",
+    r"\bdekhkar\b": "dekh kar",
+    r"\bkyunki\b": "kyun ki",
+}
+
+
+def to_spoken_text(text: str) -> str:
+    spoken = text
+    for pattern, repl in SPOKEN_FIXES.items():
+        spoken = re.sub(pattern, repl, spoken, flags=re.IGNORECASE)
+    return spoken
 
 def get_duration(audio_path: str) -> float:
     out = subprocess.check_output([
@@ -186,12 +202,13 @@ async def render_all(data: dict, provider: str):
         raw_path = f"build/parts/scene_{idx}_raw.mp3"
         clean_path = f"build/parts/scene_{idx}.mp3"
         display_text = scene["narration"].strip()
+        spoken_text = to_spoken_text(display_text)
 
         print(f"Scene {idx} ({scene['id']}) -> speaker={speaker} via {provider}")
         if provider == "elevenlabs":
-            words = synth_elevenlabs(display_text, raw_path, ELEVEN_VOICES[speaker])
+            words = synth_elevenlabs(spoken_text, raw_path, ELEVEN_VOICES[speaker])
         else:
-            words = await synth_edge_tts(display_text, raw_path, EDGE_VOICES[speaker])
+            words = await synth_edge_tts(spoken_text, raw_path, EDGE_VOICES[speaker])
 
         lead_trim = detect_leading_silence(raw_path)
         trim_and_polish(raw_path, clean_path, lead_trim)
