@@ -1,12 +1,14 @@
 name: Daily Social Video Bot
 
 on:
-  schedule:
-    - cron: '40 9 * * *' # Test: 3:10 PM IST (09:40 UTC)
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: daily-social-publish
+  cancel-in-progress: false
 
 jobs:
   generate-and-publish:
