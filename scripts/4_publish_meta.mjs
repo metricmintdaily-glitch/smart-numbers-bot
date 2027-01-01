@@ -31,7 +31,7 @@ async function withRetry(fn, label, retries = 2, delayMs = 15000) {
       lastErr = err;
       console.warn(`⚠️ ${label} attempt ${attempt}/${retries + 1} failed:`, err.message);
       if (attempt <= retries) {
-        const wait = delayMs * attempt; // 15s after 1st fail, 30s after 2nd fail
+        const wait = delayMs * attempt;
         console.log(`Waiting ${wait / 1000}s before retry...`);
         await new Promise((r) => setTimeout(r, wait));
       }
@@ -114,21 +114,43 @@ async function publishIgReel() {
   updateStatus('instagram', { status: 'success', id });
 }
 
-async function uploadFacebookThumbnail(videoId) {
-  if (!fs.existsSync('build/thumbnail.jpg')) return 'skipped';
-  try {
-    const form = new FormData();
-    form.append('access_token', META_PAGE_TOKEN);
-    form.append('is_preferred', 'true');
-    const fileBytes = fs.readFileSync('build/thumbnail.jpg');
-    form.append('source', new Blob([fileBytes], { type: 'image/jpeg' }), 'thumbnail.jpg');
-
-    const res = await fetch(`${BASE}/${videoId}/thumbnails`, { method: 'POST', body: form });
+async function waitForFbVideoReady(videoId) {
+  for (let i = 0; i < 12; i++) {
+    const res = await fetch(
+      `${BASE}/${videoId}?fields=status&access_token=${encodeURIComponent(META_PAGE_TOKEN)}`
+    );
     const json = await res.json();
-    if (!res.ok || !json.success) {
-      console.warn('⚠️ Facebook thumbnail upload warning:', JSON.stringify(json));
-      return `failed: ${JSON.stringify(json)}`;
+    const state = json?.status?.video_status;
+    console.log(`FB video status (${i + 1}/12):`, state || json);
+    if (state === 'ready') return;
+    if (state === 'error') {
+      throw new Error(`FB video processing error: ${JSON.stringify(json)}`);
     }
+    await new Promise((r) => setTimeout(r, 8000));
+  }
+}
+
+async function uploadFacebookThumbnail(videoId) {
+  if (!fs.existsSync('build/thumbnail.jpg')) {
+    console.warn('⚠️ build/thumbnail.jpg not found, skipping FB thumbnail');
+    return 'skipped';
+  }
+  try {
+    await waitForFbVideoReady(videoId);
+    await withRetry(async () => {
+      const form = new FormData();
+      form.append('access_token', META_PAGE_TOKEN);
+      form.append('is_preferred', 'true');
+      const fileBytes = fs.readFileSync('build/thumbnail.jpg');
+      form.append('source', new Blob([fileBytes], { type: 'image/jpeg' }), 'thumbnail.jpg');
+
+      const res = await fetch(`${BASE}/${videoId}/thumbnails`, { method: 'POST', body: form });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(JSON.stringify(json));
+      }
+    }, 'Facebook thumbnail', 2, 10000);
+
     console.log('✅ Facebook Page thumbnail uploaded for:', videoId);
     return 'uploaded';
   } catch (err) {
